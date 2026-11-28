@@ -229,7 +229,7 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
             COALESCE(MAX(c.account_id = ?), 0) AS confirmed
           FROM reports r LEFT JOIN confirmations c ON r.id = c.report_id GROUP BY r.id ORDER BY r.id DESC
         `, user?.id ?? 0, user?.id ?? 0);
-        const havens = await db.all("SELECT id, name, type, place, lat, lon FROM havens ORDER BY id DESC");
+        const havens = await db.all("SELECT id, name, type, place, lat, lon, phone, hours, address, source FROM havens ORDER BY id DESC");
         return json(res, 200, { reports: reports.map(communityLocation), havens: havens.map(communityLocation) });
       }
       if (get && path === "/api/contact") {

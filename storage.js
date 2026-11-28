@@ -38,9 +38,30 @@ const schema = [
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS havens (
     id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
-    name TEXT NOT NULL, type TEXT NOT NULL, place TEXT NOT NULL, lat REAL, lon REAL
+    name TEXT NOT NULL, type TEXT NOT NULL, place TEXT NOT NULL, lat REAL, lon REAL,
+    phone TEXT, hours TEXT, address TEXT, source TEXT NOT NULL DEFAULT 'community'
   ) STRICT`
 ];
+
+const seedHavens = [
+  ["Apollo Pharmacy 24/7", "Pharmacy", "MG Road", 12.9754, 77.6062, "+91 80 4112 2407", "24/7", "MG Road, beside Metro Exit Gate B"],
+  ["Metro Station Security Desk", "Security desk", "MG Road Metro", 12.9758, 77.6073, "+91 80 2296 9200", "5am-11pm", "MG Road Metro Concourse Level"],
+  ["Brigade Road Police Booth", "Other", "Brigade Road", 12.9712, 77.6072, "+91 80 2294 2515", "24/7", "Brigade Road & Opera Circle Junction"],
+  ["Church Street Night Cafe", "Shop", "Church Street", 12.9746, 77.6024, "+91 80 4092 1188", "6pm-4am", "48 Church Street, near St. Marks Circle"],
+  ["Trinity Wellness Pharmacy 24/7", "Pharmacy", "Trinity Circle", 12.9730, 77.6170, "+91 80 4155 7711", "24/7", "Trinity Circle, MG Road East"]
+];
+
+function seedSqlite(db) {
+  db.prepare(`INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
+    VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`)
+    .run("0".repeat(32), "0".repeat(128));
+  for (const haven of seedHavens) {
+    db.prepare(`INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
+      SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, 'friend-repo' WHERE NOT EXISTS
+      (SELECT 1 FROM havens WHERE source = 'friend-repo' AND name = ?)`)
+      .run(...haven, haven[0]);
+  }
+}
 
 function sqlite(database) {
   const { DatabaseSync } = require("node:sqlite");
@@ -57,6 +78,11 @@ function sqlite(database) {
           if (!columns.some(column => column.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} REAL`);
         }
       }
+      const havenColumns = db.prepare("PRAGMA table_info(havens)").all();
+      for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
+        if (!havenColumns.some(column => column.name === name)) db.exec(`ALTER TABLE havens ADD COLUMN ${name} ${type}`);
+      }
+      seedSqlite(db);
       const walkColumns = db.prepare("PRAGMA table_info(walks)").all();
       for (const [name, type] of [["location_lat", "REAL"], ["location_lon", "REAL"], ["location_updated_at", "INTEGER"]]) {
         if (!walkColumns.some(column => column.name === name)) db.exec(`ALTER TABLE walks ADD COLUMN ${name} ${type}`);
@@ -80,8 +106,22 @@ function sqlite(database) {
 
 function hosted(client) {
   let ready;
+  async function initialize() {
+    await client.batch(schema, "write");
+    const cols = (await client.execute({ sql: "PRAGMA table_info(havens)", args: [] })).rows.map(row => row.name);
+    for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
+      if (!cols.includes(name)) await client.execute(`ALTER TABLE havens ADD COLUMN ${name} ${type}`);
+    }
+    await client.execute({ sql: `INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
+      VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`, args: ["0".repeat(32), "0".repeat(128)] });
+    for (const haven of seedHavens) await client.execute({
+      sql: `INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
+        SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, 'friend-repo' WHERE NOT EXISTS
+        (SELECT 1 FROM havens WHERE source = 'friend-repo' AND name = ?)`, args: [...haven, haven[0]]
+    });
+  }
   async function execute(sql, args) {
-    ready ??= client.batch(schema, "write").catch(error => {
+    ready ??= initialize().catch(error => {
       ready = undefined;
       throw error;
     });
