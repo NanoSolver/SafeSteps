@@ -73,6 +73,23 @@ async function readJson(req) {
 function createApp({ database = ":memory:", store, now = Date.now, secureCookie = false, maps = createMapServices() } = {}) {
   const db = store ?? sqlite(database);
   const attempts = new Map();
+  const mapAttempts = new Map();
+
+  function clientAddress(req) {
+    const forwarded = process.env.VERCEL ? req.headers["x-vercel-forwarded-for"] ?? req.headers["x-forwarded-for"] : null;
+    const address = typeof forwarded === "string" ? forwarded.split(",")[0].trim() : req.socket.remoteAddress;
+    return address?.slice(0, 80) || "unknown";
+  }
+
+  function limit(bucket, key, maximum, duration, message) {
+    const time = now();
+    for (const [entryKey, entry] of bucket) if (entry.until <= time) bucket.delete(entryKey);
+    const composite = `${key}:${Math.floor(time / duration)}`;
+    if (!bucket.has(composite) && bucket.size >= 4096) throw new HttpError(429, "Try again later.");
+    const entry = bucket.get(composite) ?? { count: 0, until: (Math.floor(time / duration) + 1) * duration };
+    if (++entry.count > maximum) throw new HttpError(429, message);
+    bucket.set(composite, entry);
+  }
 
   function setSessionCookie(res, token, maxAge) {
     res.setHeader("Set-Cookie", `${cookie}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secureCookie ? "; Secure" : ""}`);
@@ -93,15 +110,7 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
   }
 
   function limitAuth(req) {
-    const ip = req.socket.remoteAddress;
-    const time = now();
-    for (const [key, entry] of attempts) {
-      if (entry.until <= time) attempts.delete(key);
-    }
-    if (!attempts.has(ip) && attempts.size >= 4096) throw new HttpError(429, "Try again later.");
-    const entry = attempts.get(ip) ?? { count: 0, until: time + 15 * 60 * 1000 };
-    if (++entry.count > 20) throw new HttpError(429, "Too many sign-in attempts. Try again later.");
-    attempts.set(ip, entry);
+    limit(attempts, clientAddress(req), 20, 15 * 60 * 1000, "Too many sign-in attempts. Try again later.");
   }
 
   async function recover(req, res) {
@@ -152,7 +161,7 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
     }
     await db.run("DELETE FROM sessions WHERE expires_at <= ?", now());
     const token = randomBytes(32).toString("hex");
-    await db.run("INSERT INTO sessions VALUES (?, ?, ?)", hash(token), user.id, now() + sessionDuration);
+    await db.run("INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)", hash(token), user.id, now() + sessionDuration);
     setSessionCookie(res, token, sessionDuration / 1000);
     json(res, register ? 201 : 200, { account: { id: user.id, displayName: user.display_name } });
   }
@@ -204,8 +213,11 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       if (post && path === "/api/register") return await authenticate(req, res, true);
       if (post && path === "/api/login") return await authenticate(req, res, false);
       if (post && path === "/api/password/reset") return await recover(req, res);
-      if (post && path === "/api/map/search") return json(res, 200, { results: await maps.search(await readJson(req)) });
-      if (post && path === "/api/map/walk") return json(res, 200, { routes: await maps.walking(await readJson(req)) });
+      if (post && (path === "/api/map/search" || path === "/api/map/walk")) {
+        limit(mapAttempts, clientAddress(req), 30, 60 * 1000, "Too many map requests. Wait a minute and try again.");
+        if (path === "/api/map/search") return json(res, 200, { results: await maps.search(await readJson(req)) });
+        return json(res, 200, { routes: await maps.walking(await readJson(req)) });
+      }
       const user = await account(req);
       if (post && path === "/api/recovery-code") {
         if (!user) throw new HttpError(401, "Sign in first.");
@@ -301,8 +313,13 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
         return json(res, 200, { walk: ownerWalk(arrived) });
       }
       if (post && (path === "/api/reports" || path === "/api/havens")) {
-        const { type, place, lat, lon, name: rawName } = await readJson(req);
         const report = path === "/api/reports";
+        const recent = report
+          ? await db.get("SELECT COUNT(*) AS count FROM reports WHERE account_id = ? AND created_at > ?", user.id, now() - 60 * 60 * 1000)
+          : await db.get("SELECT COUNT(*) AS count FROM havens WHERE account_id = ?", user.id);
+        // Havens do not yet record creation times, so cap each account's total submissions.
+        if (recent.count >= (report ? 10 : 25)) throw new HttpError(429, "You’ve reached the submission limit. Try again later.");
+        const { type, place, lat, lon, name: rawName } = await readJson(req);
         const legacy = typeof place === "string" && Object.hasOwn(places, place);
         const pinned = coordinate({ lat, lon });
         if ((!pinned && !legacy) || !(report ? reportTypes : havenTypes).includes(type)) throw new HttpError(400, "Choose a category and a valid map point.");
