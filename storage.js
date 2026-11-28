@@ -40,6 +40,9 @@ const schema = [
     id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
     name TEXT NOT NULL, type TEXT NOT NULL, place TEXT NOT NULL, lat REAL, lon REAL,
     phone TEXT, hours TEXT, address TEXT, description TEXT, source TEXT NOT NULL DEFAULT 'community'
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL
   ) STRICT`
 ];
 
@@ -69,6 +72,97 @@ function seedSqlite(db) {
   }
 }
 
+const pharmacyCleanup = [
+  { sql: "DELETE FROM havens WHERE source = 'research-2026-11' AND name IN (?, ?)", args: ["Tata 1mg Pharmacy — Kumaraswamy Layout", "MedPlus Pharmacy — near Dayananda Sagar College"] },
+  { sql: "UPDATE havens SET description = ? WHERE source = 'community' AND name = ?", args: ["Tata 1MG pharmacy location. Check the current storefront and services when you arrive.", "Tata 1MG"] },
+  { sql: "UPDATE havens SET description = ? WHERE source = 'community' AND name = ?", args: ["MedPlus diagnostics location. Confirm available tests and services directly with the centre.", "Medplus Path Labs"] }
+];
+
+function sqliteColumns(db, table) {
+  return new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(column => column.name));
+}
+
+function ensureSqliteColumn(db, table, columns, name, type) {
+  if (!columns.has(name)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    columns.add(name);
+  }
+}
+
+function migrateSqlite(db) {
+  const applied = version => Boolean(db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").get(version));
+  const mark = version => db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(version, Date.now());
+  if (!applied(1)) {
+    for (const table of ["reports", "havens"]) {
+      const columns = sqliteColumns(db, table);
+      for (const name of ["lat", "lon"]) ensureSqliteColumn(db, table, columns, name, "REAL");
+    }
+    const havenColumns = sqliteColumns(db, "havens");
+    for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["description", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) ensureSqliteColumn(db, "havens", havenColumns, name, type);
+    const walkColumns = sqliteColumns(db, "walks");
+    for (const [name, type] of [["location_lat", "REAL"], ["location_lon", "REAL"], ["location_updated_at", "INTEGER"]]) ensureSqliteColumn(db, "walks", walkColumns, name, type);
+    mark(1);
+  }
+  if (!applied(2)) {
+    for (const statement of pharmacyCleanup) db.prepare(statement.sql).run(...statement.args);
+    mark(2);
+  }
+  if (!applied(3)) {
+    seedSqlite(db);
+    mark(3);
+  }
+}
+
+async function hostedColumns(client, table) {
+  const result = await client.execute({ sql: `PRAGMA table_info(${table})`, args: [] });
+  return new Set(result.rows.map(column => column.name));
+}
+
+async function ensureHostedColumn(client, table, columns, name, type) {
+  if (!columns.has(name)) {
+    await client.execute(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    columns.add(name);
+  }
+}
+
+async function migrateHosted(client) {
+  const rows = await client.execute({ sql: "SELECT version FROM schema_migrations", args: [] });
+  const applied = new Set(rows.rows.map(row => row.version));
+  async function mark(version) {
+    await client.execute({ sql: "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)", args: [version, Date.now()] });
+    applied.add(version);
+  }
+  if (!applied.has(1)) {
+    for (const table of ["reports", "havens"]) {
+      const columns = await hostedColumns(client, table);
+      for (const name of ["lat", "lon"]) await ensureHostedColumn(client, table, columns, name, "REAL");
+    }
+    const havenColumns = await hostedColumns(client, "havens");
+    for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["description", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) await ensureHostedColumn(client, "havens", havenColumns, name, type);
+    const walkColumns = await hostedColumns(client, "walks");
+    for (const [name, type] of [["location_lat", "REAL"], ["location_lon", "REAL"], ["location_updated_at", "INTEGER"]]) await ensureHostedColumn(client, "walks", walkColumns, name, type);
+    await mark(1);
+  }
+  if (!applied.has(2)) {
+    for (const statement of pharmacyCleanup) await client.execute(statement);
+    await mark(2);
+  }
+  if (!applied.has(3)) {
+    await client.execute({ sql: `INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
+      VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`, args: ["0".repeat(32), "0".repeat(128)] });
+    for (const haven of [...seedHavens, ...nearbyPharmacies]) {
+      const source = seedHavens.includes(haven) ? "friend-repo" : "research-2026-11";
+      await client.execute({
+        sql: `INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
+          SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+          (SELECT 1 FROM havens WHERE source = ? AND name = ?)`,
+        args: [...haven, source, source, haven[0]]
+      });
+    }
+    await mark(3);
+  }
+}
+
 function sqlite(database) {
   const { DatabaseSync } = require("node:sqlite");
   if (database !== ":memory:") mkdirSync(dirname(database), { recursive: true });
@@ -78,27 +172,7 @@ function sqlite(database) {
     db.exec("BEGIN IMMEDIATE");
     try {
       for (const sql of schema) db.exec(sql);
-      for (const table of ["reports", "havens"]) {
-        const columns = db.prepare(`PRAGMA table_info(${table})`).all();
-        for (const name of ["lat", "lon"]) {
-          if (!columns.some(column => column.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} REAL`);
-        }
-      }
-      const havenColumns = db.prepare("PRAGMA table_info(havens)").all();
-      for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["description", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
-        if (!havenColumns.some(column => column.name === name)) db.exec(`ALTER TABLE havens ADD COLUMN ${name} ${type}`);
-      }
-      db.prepare("DELETE FROM havens WHERE source = 'research-2026-11' AND name IN (?, ?)")
-        .run("Tata 1mg Pharmacy — Kumaraswamy Layout", "MedPlus Pharmacy — near Dayananda Sagar College");
-      db.prepare("UPDATE havens SET description = ? WHERE source = 'community' AND name = ?")
-        .run("Tata 1MG pharmacy location. Check the current storefront and services when you arrive.", "Tata 1MG");
-      db.prepare("UPDATE havens SET description = ? WHERE source = 'community' AND name = ?")
-        .run("MedPlus diagnostics location. Confirm available tests and services directly with the centre.", "Medplus Path Labs");
-      seedSqlite(db);
-      const walkColumns = db.prepare("PRAGMA table_info(walks)").all();
-      for (const [name, type] of [["location_lat", "REAL"], ["location_lon", "REAL"], ["location_updated_at", "INTEGER"]]) {
-        if (!walkColumns.some(column => column.name === name)) db.exec(`ALTER TABLE walks ADD COLUMN ${name} ${type}`);
-      }
+      migrateSqlite(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
@@ -120,23 +194,7 @@ function hosted(client) {
   let ready;
   async function initialize() {
     await client.batch(schema, "write");
-    const cols = (await client.execute({ sql: "PRAGMA table_info(havens)", args: [] })).rows.map(row => row.name);
-    for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["description", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
-      if (!cols.includes(name)) await client.execute(`ALTER TABLE havens ADD COLUMN ${name} ${type}`);
-    }
-    await client.execute({ sql: "DELETE FROM havens WHERE source = 'research-2026-11' AND name IN (?, ?)", args: ["Tata 1mg Pharmacy — Kumaraswamy Layout", "MedPlus Pharmacy — near Dayananda Sagar College"] });
-    await client.execute({ sql: "UPDATE havens SET description = ? WHERE source = 'community' AND name = ?", args: ["Tata 1MG pharmacy location. Check the current storefront and services when you arrive.", "Tata 1MG"] });
-    await client.execute({ sql: "UPDATE havens SET description = ? WHERE source = 'community' AND name = ?", args: ["MedPlus diagnostics location. Confirm available tests and services directly with the centre.", "Medplus Path Labs"] });
-    await client.execute({ sql: `INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
-      VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`, args: ["0".repeat(32), "0".repeat(128)] });
-    for (const haven of [...seedHavens, ...nearbyPharmacies]) {
-      const source = seedHavens.includes(haven) ? "friend-repo" : "research-2026-11";
-      await client.execute({
-      sql: `INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
-        SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
-        (SELECT 1 FROM havens WHERE source = ? AND name = ?)`, args: [...haven, source, source, haven[0]]
-      });
-    }
+    await migrateHosted(client);
   }
   async function execute(sql, args) {
     ready ??= initialize().catch(error => {
