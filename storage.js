@@ -39,7 +39,7 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS havens (
     id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
     name TEXT NOT NULL, type TEXT NOT NULL, place TEXT NOT NULL, lat REAL, lon REAL,
-    phone TEXT, hours TEXT, address TEXT, source TEXT NOT NULL DEFAULT 'community'
+    phone TEXT, hours TEXT, address TEXT, description TEXT, source TEXT NOT NULL DEFAULT 'community'
   ) STRICT`
 ];
 
@@ -53,8 +53,6 @@ const seedHavens = [
 
 const nearbyPharmacies = [
   ["Apollo Pharmacy — College Main Road", "Pharmacy", "Dayananda Sagar College Main Road", 12.909578, 77.5641601, "+91 80 2295 7420", "9:00 AM–11:00 PM daily", "Shop 1707, College Main Road, Kumaraswamy Layout"],
-  ["Tata 1mg Pharmacy — Kumaraswamy Layout", "Pharmacy", "Kumaraswamy Layout", 12.9068, 77.5680, "+91 88 2666 1438", "7:00 AM–11:00 PM daily", "Site 1036, 50 Feet Road, 1st Stage, Kumaraswamy Layout"],
-  ["MedPlus Pharmacy — near Dayananda Sagar College", "Pharmacy", "Dayananda Sagar College Main Road", 12.9095, 77.5659, "+91 80 2296 0701", "8:00 AM–9:00 PM daily", "Shop 1, No. 1711, 50 Feet Road, near Dayananda Sagar College"],
   ["Sri Gururaj Pharma", "Pharmacy", "14th Main Road, Kumaraswamy Layout", 12.90293, 77.56170, "+91 99 8013 7190", "5:00 AM–10:30 PM (listing; confirm by phone)", "No. 1527, 14th Main Road, 1st Stage, near HDFC Bank ATM"]
 ];
 
@@ -87,9 +85,15 @@ function sqlite(database) {
         }
       }
       const havenColumns = db.prepare("PRAGMA table_info(havens)").all();
-      for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
+      for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["description", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
         if (!havenColumns.some(column => column.name === name)) db.exec(`ALTER TABLE havens ADD COLUMN ${name} ${type}`);
       }
+      db.prepare("DELETE FROM havens WHERE source = 'research-2026-11' AND name IN (?, ?)")
+        .run("Tata 1mg Pharmacy — Kumaraswamy Layout", "MedPlus Pharmacy — near Dayananda Sagar College");
+      db.prepare("UPDATE havens SET description = ? WHERE source = 'community' AND name = ?")
+        .run("Tata 1MG pharmacy location. Check the current storefront and services when you arrive.", "Tata 1MG");
+      db.prepare("UPDATE havens SET description = ? WHERE source = 'community' AND name = ?")
+        .run("MedPlus diagnostics location. Confirm available tests and services directly with the centre.", "Medplus Path Labs");
       seedSqlite(db);
       const walkColumns = db.prepare("PRAGMA table_info(walks)").all();
       for (const [name, type] of [["location_lat", "REAL"], ["location_lon", "REAL"], ["location_updated_at", "INTEGER"]]) {
@@ -117,9 +121,12 @@ function hosted(client) {
   async function initialize() {
     await client.batch(schema, "write");
     const cols = (await client.execute({ sql: "PRAGMA table_info(havens)", args: [] })).rows.map(row => row.name);
-    for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
+    for (const [name, type] of [["phone", "TEXT"], ["hours", "TEXT"], ["address", "TEXT"], ["description", "TEXT"], ["source", "TEXT NOT NULL DEFAULT 'community'"]]) {
       if (!cols.includes(name)) await client.execute(`ALTER TABLE havens ADD COLUMN ${name} ${type}`);
     }
+    await client.execute({ sql: "DELETE FROM havens WHERE source = 'research-2026-11' AND name IN (?, ?)", args: ["Tata 1mg Pharmacy — Kumaraswamy Layout", "MedPlus Pharmacy — near Dayananda Sagar College"] });
+    await client.execute({ sql: "UPDATE havens SET description = ? WHERE source = 'community' AND name = ?", args: ["Tata 1MG pharmacy location. Check the current storefront and services when you arrive.", "Tata 1MG"] });
+    await client.execute({ sql: "UPDATE havens SET description = ? WHERE source = 'community' AND name = ?", args: ["MedPlus diagnostics location. Confirm available tests and services directly with the centre.", "Medplus Path Labs"] });
     await client.execute({ sql: `INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
       VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`, args: ["0".repeat(32), "0".repeat(128)] });
     for (const haven of [...seedHavens, ...nearbyPharmacies]) {
