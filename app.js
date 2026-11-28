@@ -83,17 +83,17 @@ function home() {
         <div>
           <p class="eyebrow">✦ &nbsp; A LITTLE MORE CONFIDENCE, EVERY DAY</p>
           <h1>The way there <span>can feel better.</span></h1>
-          <p class="lead">Compare walking routes, check for reported hazards, and let someone know when you get home.</p>
+          <p class="lead">Choose a walking route with lighting, access and your neighbourhood in mind.</p>
           <div class="hero-actions"><a class="button" href="#map">Plan a walk <span aria-hidden="true">→</span></a><a class="text-link" href="#walk">Check in with a contact</a></div>
         </div>
         <div class="walk-card">
           <div class="card-header"><div><small>YOUR WALK, YOUR WAY</small><strong>Choose what matters</strong></div><span class="mark" aria-hidden="true">♧</span></div>
-          <div class="features"><span><b aria-hidden="true">↗</b>Walking routes</span><span><b aria-hidden="true">◎</b>Arrival check-in</span></div>
+          <div class="features"><span><b aria-hidden="true">☼</b>Well-lit streets</span><span><b aria-hidden="true">♿</b>Step-free paths</span></div>
           <canvas class="route-art" width="660" height="150" aria-hidden="true"></canvas>
         </div>
       </div>
     </section>
-    <div class="benefits"><span>◉ &nbsp; Community reports</span><span>↗ &nbsp; Street directions</span><span>◎ &nbsp; Trusted contacts</span></div>
+    <div class="benefits"><span>◉ &nbsp; Real community reports</span><span>♿ &nbsp; Step-free choices</span><span>☾ &nbsp; Night safety</span></div>
     <section class="home-details">
       <p class="eyebrow">A SAFER WALK STARTS HERE</p>
       <h2>Look out for one another.</h2>

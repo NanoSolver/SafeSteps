@@ -201,11 +201,11 @@ const streetMap = (() => {
         lines.clearLayers();
         routes.forEach((route, i) => {
           if (i === selected) return;
-          L.polyline(route.shape, { color: "#758cb1", opacity: .85, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
+          L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
         });
         if (routes[selected]) {
           L.polyline(routes[selected].shape, { color: "white", weight: 10, interactive: false }).addTo(lines);
-          L.polyline(routes[selected].shape, { color: "#2964df", weight: 6, interactive: false }).addTo(lines);
+          L.polyline(routes[selected].shape, { color: "#368362", weight: 6, interactive: false }).addTo(lines);
         }
       }
       walkingResults.innerHTML = routes.length ? `<h2>Walking routes</h2>
