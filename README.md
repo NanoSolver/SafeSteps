@@ -2,6 +2,8 @@
 
 SafeStride is a college prototype for planning local walks and checking in with a trusted contact. The frontend uses HTML, CSS and JavaScript. Node.js serves the site and JSON API, and SQLite stores accounts, check-ins, reports and havens.
 
+![SafeStride feature overview: walking routes, community pins, and a trusted-contact check-in](docs/safestride-overview.svg)
+
 ## Run it
 
 Use Node.js 24 LTS. From this folder, run:
@@ -53,7 +55,7 @@ The map needs internet access. Leaflet displays attributed OpenStreetMap tiles. 
 
 The Vercel database starts empty. Local SQLite data remains in `.safestride/`. Deployments missing the database settings can serve the site and map routes. Storage endpoints return HTTP 503 until the database is connected.
 
-The contact page provides status updates while it is open. SMS, push and background notification delivery are outside this local implementation.
+The contact page provides status updates while it is open. This project does not send SMS or push notifications; a trusted contact must keep the link open to receive automatic status refreshes.
 
 ## Tests
 

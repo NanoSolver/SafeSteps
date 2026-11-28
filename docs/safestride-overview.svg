@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" role="img" aria-labelledby="title description">
+  <title id="title">SafeStride feature overview</title>
+  <desc id="description">A route map, community safety pins, and a trusted-contact walk check-in.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#eef5f0"/><stop offset="1" stop-color="#dcebe2"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#21372b" flood-opacity=".12"/></filter>
+  </defs>
+  <rect width="1200" height="620" rx="30" fill="url(#bg)"/>
+  <text x="58" y="72" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="3" fill="#3e624f">SAFESTRIDE · WALK WITH MORE CONFIDENCE</text>
+  <text x="58" y="132" font-family="Georgia,serif" font-size="48" fill="#1d2c24">A safer way home,</text>
+  <text x="58" y="185" font-family="Georgia,serif" font-size="48" fill="#3e624f">together.</text>
+  <text x="60" y="228" font-family="Arial,sans-serif" font-size="19" fill="#53675c">Compare routes, see community pins,</text>
+  <text x="60" y="257" font-family="Arial,sans-serif" font-size="19" fill="#53675c">and share a private arrival check-in.</text>
+  <g filter="url(#shadow)">
+    <rect x="54" y="302" width="338" height="248" rx="22" fill="#fff"/>
+    <text x="82" y="344" font-family="Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2" fill="#718477">WALK CHECK-IN</text>
+    <text x="82" y="389" font-family="Georgia,serif" font-size="30" fill="#1d2c24">Someone knows</text>
+    <text x="82" y="425" font-family="Georgia,serif" font-size="30" fill="#1d2c24">when you arrive.</text>
+    <rect x="82" y="460" width="280" height="54" rx="14" fill="#3e624f"/>
+    <text x="222" y="494" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff">Share a private check-in</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="435" y="82" width="706" height="468" rx="24" fill="#fff"/>
+    <rect x="453" y="100" width="670" height="432" rx="16" fill="#e6eee8"/>
+    <path d="M456 193 575 171 674 227 790 187 909 236 1120 194M454 338 565 315 666 363 786 330 907 383 1121 349M521 103 547 184 530 272 577 343 555 527M730 101 711 183 749 267 722 347 755 531M964 102 929 193 960 277 939 368 979 530" fill="none" stroke="#c3d2c7" stroke-width="13" stroke-linecap="round"/>
+    <path d="M506 451 C592 442 591 384 672 383 S766 430 824 367 916 295 1014 242" fill="none" stroke="#3e624f" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 1"/>
+    <circle cx="506" cy="451" r="13" fill="#3e624f" stroke="#fff" stroke-width="5"/><circle cx="1014" cy="242" r="13" fill="#3e624f" stroke="#fff" stroke-width="5"/>
+    <circle cx="676" cy="383" r="11" fill="#b36b53" stroke="#fff" stroke-width="4"/><circle cx="824" cy="367" r="11" fill="#47677a" stroke="#fff" stroke-width="4"/>
+    <rect x="472" y="116" width="200" height="43" rx="12" fill="#fff"/><text x="493" y="144" font-family="Arial,sans-serif" font-size="15" fill="#3c5144">Walking route · 18 min</text>
+    <rect x="472" y="469" width="301" height="43" rx="12" fill="#fff"/><circle cx="494" cy="490" r="6" fill="#b36b53"/><text x="510" y="496" font-family="Arial,sans-serif" font-size="14" fill="#3c5144">Community pins · check local details</text>
+  </g>
+</svg>

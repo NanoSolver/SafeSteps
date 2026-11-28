@@ -9,9 +9,8 @@ const streetMap = (() => {
   let pendingPicker;
   let loadingLeaflet;
   const position = point => [point.lat, point.lon];
-  const coordinates = point => `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+  const { formatCoordinates: coordinates, formatDistance: distance } = window.SafeStrideUI;
   const labels = { from: "Starting point", to: "Destination", report: "Hazard location", haven: "Haven location" };
-  const distance = metres => metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${metres} m`;
 
   function setDestination(point) {
     endpoints.to = { ...point, label: point.name };
