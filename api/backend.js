@@ -9,7 +9,13 @@ function createHandler(store) {
     const requested = new URL(req.url, "http://localhost");
     if (requested.pathname === "/api/backend") {
       const path = requested.searchParams.get("vercelPath");
-      req.url = path && /^[a-z0-9]+(?:\/[a-z0-9]+)*$/.test(path) ? "/api/" + path : "/api/backend";
+      if (path && /^[a-z0-9]+(?:\/[a-z0-9]+)*$/.test(path)) {
+        requested.searchParams.delete("vercelPath");
+        const query = requested.searchParams.toString();
+        req.url = "/api/" + path + (query ? "?" + query : "");
+      } else {
+        req.url = "/api/backend";
+      }
     }
     return app.handle(req, res);
   };

@@ -8,17 +8,18 @@ const { join } = require("node:path");
 const { Readable } = require("node:stream");
 const { createApp } = require("./server");
 const { createMapServices } = require("./map-services");
-const { hosted, unavailable } = require("./storage");
+const { sqlite, hosted, unavailable } = require("./storage");
 const { createHandler } = require("./api/backend");
 
 function client(app, session = "") {
-  return async (url, { method = "GET", data, token, origin } = {}) => {
+  return async (url, { method = "GET", data, token, origin, requestHeaders = {} } = {}) => {
     const request = Object.assign(Readable.from(data === undefined ? [] : [Buffer.from(JSON.stringify(data))]), {
       url, method, socket: { remoteAddress: "127.0.0.1" },
       headers: {
         host: "localhost", origin, cookie: session,
         authorization: token ? "Bearer " + token : undefined,
-        "content-type": data === undefined ? undefined : "application/json"
+        "content-type": data === undefined ? undefined : "application/json",
+        ...requestHeaders
       }
     });
     const headers = {};
@@ -61,6 +62,26 @@ test("recovery requires proof, rotates codes, consumes them once and revokes ses
     assert.equal((await reset("/api/login", post(credentials))).status, 401);
     assert.equal((await reset("/api/login", post({ ...credentials, password: body.password }))).status, 200);
   } finally { app.close(); }
+});
+
+test("Vercel authentication limits use each request's forwarded client IP", async () => {
+  const previous = process.env.VERCEL;
+  process.env.VERCEL = "1";
+  const app = createApp();
+  try {
+    const fromFirstIp = client(app);
+    const fromSecondIp = client(app);
+    const send = (request, ip) => request("/api/login", {
+      ...post({}), requestHeaders: { "x-vercel-forwarded-for": `${ip}, 10.0.0.1` }
+    });
+    for (let i = 0; i < 20; i++) assert.equal((await send(fromFirstIp, "203.0.113.10")).status, 400);
+    assert.equal((await send(fromSecondIp, "203.0.113.11")).status, 400);
+    assert.equal((await send(fromFirstIp, "203.0.113.10")).status, 429);
+  } finally {
+    app.close();
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
 });
 
 test("private check-ins progress, survive restart, and can be revoked by the owner", async () => {
@@ -172,6 +193,84 @@ test("accounts and shared community records work across independent sessions", a
   }
 });
 
+test("community reads are bounded, map-filtered, and expire old reports", async () => {
+  let time = Date.UTC(2026, 0, 1);
+  const app = createApp({ now: () => time });
+  try {
+    const owner = client(app);
+    await owner("/api/register", post(credentials));
+    const location = { lat: 12.9754, lon: 77.6062 };
+    assert.equal((await owner("/api/reports", post({ type: "Broken streetlight", ...location }))).status, 201);
+    assert.equal((await owner("/api/reports", post({ type: "Damaged pavement", lat: 12.91, lon: 77.56 }))).status, 201);
+    assert.equal((await owner("/api/havens", post({ name: "Nearby Desk", type: "Security desk", ...location }))).status, 201);
+    const nearby = await owner("/api/community?south=12.97&west=77.60&north=12.98&east=77.62");
+    assert.equal(nearby.status, 200);
+    assert.equal(nearby.body.reports.length, 1);
+    assert.equal(nearby.body.reports[0].type, "Broken streetlight");
+    assert(nearby.body.havens.some(haven => haven.name === "Nearby Desk"));
+    assert.equal((await owner("/api/community?south=12.97")).status, 400);
+    time += 31 * 24 * 60 * 60 * 1000;
+    assert.equal((await owner("/api/community")).body.reports.length, 0);
+  } finally { app.close(); }
+});
+
+test("community owners can remove their own reports and havens", async () => {
+  const app = createApp();
+  try {
+    const owner = client(app), other = client(app);
+    await owner("/api/register", post(credentials));
+    await other("/api/register", post({ ...credentials, username: "another" }));
+    await owner("/api/reports", post({ type: "Other hazard", lat: 12.97, lon: 77.60 }));
+    await owner("/api/havens", post({ name: "My Shop", type: "Shop", lat: 12.97, lon: 77.60 }));
+    const data = (await owner("/api/community")).body;
+    const report = data.reports.find(item => item.own);
+    const haven = data.havens.find(item => item.name === "My Shop");
+    assert.equal((await other(`/api/reports/${report.id}`, { method: "DELETE" })).status, 404);
+    assert.equal((await owner(`/api/reports/${report.id}`, { method: "DELETE" })).status, 200);
+    assert.equal((await owner(`/api/havens/${haven.id}`, { method: "DELETE" })).status, 200);
+    const remaining = (await other("/api/community")).body;
+    assert(!remaining.reports.some(item => item.id === report.id));
+    assert(!remaining.havens.some(item => item.id === haven.id));
+  } finally { app.close(); }
+});
+
+test("report and haven hourly caps hold under concurrent submissions", async () => {
+  const app = createApp();
+  try {
+    const registration = client(app);
+    const result = await registration("/api/register", post(credentials));
+    const session = result.headers["set-cookie"].split(";")[0];
+    const submitters = Array.from({ length: 30 }, () => client(app, session));
+    const reportResults = await Promise.all(submitters.slice(0, 12).map((submitter, i) =>
+      submitter("/api/reports", post({ type: "Other hazard", lat: 12.97 + i / 10000, lon: 77.60 }))));
+    assert.equal(reportResults.filter(response => response.status === 201).length, 10);
+    assert.equal(reportResults.filter(response => response.status === 429).length, 2);
+    const havenResults = await Promise.all(submitters.slice(0, 26).map((submitter, i) =>
+      submitter("/api/havens", post({ name: `Haven ${i}`, type: "Shop", lat: 12.97, lon: 77.60 }))));
+    assert.equal(havenResults.filter(response => response.status === 201).length, 25);
+    assert.equal(havenResults.filter(response => response.status === 429).length, 1);
+  } finally { app.close(); }
+});
+
+test("SQLite migrations and seed records remain idempotent across restarts", () => {
+  const dir = mkdtempSync(join(tmpdir(), "safestride-migration-test-"));
+  const database = join(dir, "test.sqlite");
+  try {
+    for (let run = 0; run < 2; run++) {
+      const store = sqlite(database);
+      assert.equal(store.get("SELECT COUNT(*) AS count FROM schema_migrations").count, 6);
+      assert.equal(store.get("SELECT COUNT(*) AS count FROM havens WHERE source = 'friend-repo'").count, 5);
+      assert.equal(store.get("SELECT COUNT(*) AS count FROM havens WHERE source = 'research-2026-11'").count, 2);
+      store.close();
+    }
+  } finally {
+    for (const suffix of ["", "-wal", "-shm"]) {
+      try { unlinkSync(database + suffix); } catch {}
+    }
+    rmdirSync(dir);
+  }
+});
+
 test("street map searches and routes accept geographic points beyond demo landmarks", async () => {
   const seen = [];
   const maps = createMapServices({
@@ -205,7 +304,7 @@ test("street map searches and routes accept geographic points beyond demo landma
     assert.equal(route.status, 200);
     assert.deepEqual(route.body.routes[0], { metres: 900, minutes: 10, shape: [[51.5, -0.14], [51.51, -0.13]] });
     assert.match(seen[1].pathname, /routed-foot.*-0\.140000,51\.500000;-0\.130000,51\.510000/);
-    assert.equal((await guest("/api/map/walk", post({ from, to }))).status, 429);
+    assert.equal((await guest("/api/map/walk", post({ from, to }))).status, 200);
   } finally {
     app.close();
   }
@@ -223,8 +322,8 @@ test("Vercel rewrites reach the same APIs and check-ins share hosted storage acr
       return { rows: db.prepare(sql).all(...args) };
     }
   };
-  function rewrite(path) {
-    return "/api/backend?vercelPath=" + encodeURIComponent(path);
+  function rewrite(path, query = "") {
+    return "/api/backend?vercelPath=" + encodeURIComponent(path) + (query ? "&" + query : "");
   }
   try {
     const walker = client({ handle: createHandler(hosted(remote)) });
@@ -232,6 +331,8 @@ test("Vercel rewrites reach the same APIs and check-ins share hosted storage acr
     const account = await walker(rewrite("register"), post(credentials));
     assert.equal(account.status, 201);
     assert.match(account.headers["set-cookie"], /; Secure$/);
+    const bounded = await walker(rewrite("community", "south=12.90&west=77.55&north=12.92&east=77.58"));
+    assert.equal(bounded.body.havens.length, 2);
     const started = await walker(rewrite("walk"), post({ minutes: 15 }));
     assert.equal(started.status, 201);
     const { id, token } = started.body.walk;

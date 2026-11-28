@@ -26,8 +26,12 @@ async function api(path, { method = "GET", body, headers, signal } = {}) {
   return content;
 }
 
-async function refreshCommunity() {
-  const data = await api("/api/community");
+async function refreshCommunity(bounds) {
+  const query = bounds ? new URLSearchParams({
+    south: bounds.getSouth().toFixed(5), west: bounds.getWest().toFixed(5),
+    north: bounds.getNorth().toFixed(5), east: bounds.getEast().toFixed(5)
+  }) : null;
+  const data = await api("/api/community" + (query ? `?${query}` : ""));
   community = data;
   communityError = "";
   return data;
@@ -284,7 +288,10 @@ async function render(moveFocus = false) {
     leavePage = checkIn.contact(main, hash.slice("check-in/".length), { api });
   } else {
     nav(page, profile);
-    if (page === "map" || page === "havens") {
+    if (page === "map") {
+      community = { reports: [], havens: [] };
+      communityError = "";
+    } else if (page === "havens") {
       main.innerHTML = '<p class="content" role="status">Loading community updates…</p>';
       try {
         const data = await api("/api/community");

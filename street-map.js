@@ -58,6 +58,8 @@ const streetMap = (() => {
     let searchRequest;
     let searchKey;
     let searchTimer;
+    let communityTimer;
+    let communityVersion = 0;
     let lastSearchAt = 0;
     let locateVersion = 0;
     const inputs = {};
@@ -475,12 +477,25 @@ const streetMap = (() => {
             `Reported ${new Date(entry.createdAt).toLocaleDateString()} · ${entry.confirmations} confirmations` :
             `${entry.type} · Community listed`;
           popup.append(name, detail);
-          if (kind === "haven" || (profile && !entry.confirmed && !entry.own)) {
+          if (entry.own || kind === "haven" || (profile && !entry.confirmed && !entry.own)) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "plain-control";
-            button.textContent = kind === "haven" ? "Set as destination" : "Confirm report";
+            button.textContent = entry.own ? "Remove my listing" : kind === "haven" ? "Set as destination" : "Confirm report";
             button.addEventListener("click", async () => {
+              if (entry.own) {
+                if (!window.confirm("Remove this community listing?")) return;
+                button.disabled = true;
+                try {
+                  await api(`/api/${kind === "report" ? "reports" : "havens"}/${entry.id}`, { method: "DELETE", signal: page.signal });
+                  community = await refreshCommunity(map.getBounds());
+                  paintCommunity();
+                  communityStatus.textContent = "Your listing was removed.";
+                } catch (error) {
+                  if (!page.signal.aborted) communityStatus.textContent = error.message;
+                } finally { button.disabled = false; }
+                return;
+              }
               if (kind === "haven") {
                 setPoint("to", { ...entry, label: title }, true);
                 map.closePopup();
@@ -505,6 +520,22 @@ const streetMap = (() => {
           L.marker(position(entry), { title, icon: pinIcon(kind, kind === "report" ? "!" : "+") }).bindPopup(popup).addTo(layer);
         }
       }
+    }
+
+    function loadVisibleCommunity() {
+      clearTimeout(communityTimer);
+      const version = ++communityVersion;
+      communityTimer = setTimeout(async () => {
+        try {
+          const latest = await refreshCommunity(map.getBounds());
+          if (version !== communityVersion || page.signal.aborted) return;
+          community = latest;
+          communityStatus.textContent = "";
+          paintCommunity();
+        } catch (error) {
+          if (!page.signal.aborted && version === communityVersion) communityStatus.textContent = error.message;
+        }
+      }, 180);
     }
 
     for (const [selector, layer] of [["#show-reports", () => reports], ["#show-havens", () => havens]]) {
@@ -540,6 +571,8 @@ const streetMap = (() => {
       if (get("#show-reports").checked) reports.addTo(map);
       if (get("#show-havens").checked) havens.addTo(map);
       pins = L.layerGroup().addTo(map);
+      map.on("moveend", loadVisibleCommunity);
+      loadVisibleCommunity();
       map.on("click", ({ latlng }) => {
         const mode = picker || (!endpoints.from ? "from" : !endpoints.to ? "to" : null);
         if (!mode) return;

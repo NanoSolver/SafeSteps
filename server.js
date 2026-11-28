@@ -192,13 +192,39 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       }
       if (get && path === "/api/session") return json(res, 200, { account: user });
       if (get && path === "/api/community") {
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const keys = ["south", "west", "north", "east"];
+        const provided = keys.map(key => params.has(key));
+        if (provided.some(Boolean) && !provided.every(Boolean)) throw new HttpError(400, "Provide all four map bounds.");
+        let bounds;
+        if (provided.some(Boolean)) {
+          bounds = keys.map(key => Number(params.get(key)));
+          const [south, west, north, east] = bounds;
+          if (!bounds.every(Number.isFinite) || south < -85.0511 || north > 85.0511 || south >= north ||
+              west < -180 || east > 180 || west >= east) throw new HttpError(400, "Choose valid map bounds.");
+        }
+        const reportFilters = ["r.created_at >= ?"];
+        const reportArgs = [now() - 30 * 24 * hour];
+        const havenFilters = [];
+        const havenArgs = [];
+        if (bounds) {
+          const [south, west, north, east] = bounds;
+          reportFilters.push("(r.lat IS NULL OR (r.lat BETWEEN ? AND ? AND r.lon BETWEEN ? AND ?))");
+          reportArgs.push(south, north, west, east);
+          havenFilters.push("(lat IS NULL OR (lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?))");
+          havenArgs.push(south, north, west, east);
+        }
+        reportFilters.push("r.hidden_at IS NULL");
+        havenFilters.push("hidden_at IS NULL");
         const reports = await db.all(`
           SELECT r.id, r.type, r.place, r.lat, r.lon, r.created_at AS createdAt,
             (r.account_id = ?) AS own, COUNT(c.account_id) AS confirmations,
             COALESCE(MAX(c.account_id = ?), 0) AS confirmed
-          FROM reports r LEFT JOIN confirmations c ON r.id = c.report_id GROUP BY r.id ORDER BY r.id DESC
-        `, user?.id ?? 0, user?.id ?? 0);
-        const havens = await db.all("SELECT id, name, type, place, lat, lon, phone, hours, address, description, source FROM havens ORDER BY id DESC");
+          FROM reports r LEFT JOIN confirmations c ON r.id = c.report_id
+          WHERE ${reportFilters.join(" AND ")} GROUP BY r.id ORDER BY r.id DESC LIMIT 300
+        `, user?.id ?? 0, user?.id ?? 0, ...reportArgs);
+        const havens = await db.all(`SELECT id, name, type, place, lat, lon, phone, hours, address, description, source,
+            (account_id = ?) AS own FROM havens ${havenFilters.length ? `WHERE ${havenFilters.join(" AND ")}` : ""} ORDER BY id DESC LIMIT 300`, user?.id ?? 0, ...havenArgs);
         return json(res, 200, { reports: reports.map(communityLocation), havens: havens.map(communityLocation) });
       }
       if (get && path === "/api/contact") {
@@ -213,6 +239,13 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
           location: fresh ? { lat: row.location_lat, lon: row.location_lon, updatedAt: row.location_updated_at } : null });
       }
       if (!user) throw new HttpError(401, "Sign in to continue.");
+      const removal = /^\/api\/(reports|havens)\/(\d+)$/.exec(path);
+      if (req.method === "DELETE" && removal) {
+        const table = removal[1];
+        const result = await db.run(`UPDATE ${table} SET hidden_at = ? WHERE id = ? AND account_id = ? AND hidden_at IS NULL`, now(), Number(removal[2]), user.id);
+        if (!result.changes) throw new HttpError(404, "Community record not found.");
+        return json(res, 200, {});
+      }
       if (post && path === "/api/logout") {
         await db.run("DELETE FROM sessions WHERE token_hash = ?", hash(sessionToken(req)));
         setSessionCookie(res, "", 0);
@@ -271,23 +304,26 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       }
       if (post && (path === "/api/reports" || path === "/api/havens")) {
         const report = path === "/api/reports";
-        const recent = report
-          ? await db.get("SELECT COUNT(*) AS count FROM reports WHERE account_id = ? AND created_at > ?", user.id, now() - 60 * 60 * 1000)
-          : await db.get("SELECT COUNT(*) AS count FROM havens WHERE account_id = ?", user.id);
-        // Havens do not yet record creation times, so cap each account's total submissions.
-        if (recent.count >= (report ? 10 : 25)) throw new HttpError(429, "You’ve reached the submission limit. Try again later.");
         const { type, place, lat, lon, name: rawName } = await readJson(req);
         const legacy = typeof place === "string" && Object.hasOwn(places, place);
         const pinned = coordinate({ lat, lon });
         if ((!pinned && !legacy) || !(report ? reportTypes : havenTypes).includes(type)) throw new HttpError(400, "Choose a category and a valid map point.");
         const position = pinned ? ["", lat, lon] : [place, null, null];
+        let inserted;
         if (report) {
-          await db.run("INSERT INTO reports (account_id, type, created_at, place, lat, lon) VALUES (?, ?, ?, ?, ?, ?)", user.id, type, now(), ...position);
+          const time = now();
+          inserted = await db.get(`INSERT INTO reports (account_id, type, created_at, place, lat, lon)
+            SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM reports WHERE account_id = ? AND created_at > ?) < 10
+            RETURNING id`, user.id, type, time, ...position, user.id, time - hour);
         } else {
           const name = text(rawName, 70);
           if (!name) throw new HttpError(400, "Enter a haven name.");
-          await db.run("INSERT INTO havens (account_id, name, type, place, lat, lon) VALUES (?, ?, ?, ?, ?, ?)", user.id, name, type, ...position);
+          const time = now();
+          inserted = await db.get(`INSERT INTO havens (account_id, name, type, place, lat, lon, created_at)
+            SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM havens WHERE account_id = ? AND created_at > ?) < 25
+            RETURNING id`, user.id, name, type, ...position, time, user.id, time - hour);
         }
+        if (!inserted) throw new HttpError(429, "You’ve reached the submission limit. Try again later.");
         return json(res, 201, {});
       }
       const confirmation = /^\/api\/reports\/(\d+)\/confirm$/.exec(path);

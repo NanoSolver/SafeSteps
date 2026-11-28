@@ -39,7 +39,8 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS havens (
     id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
     name TEXT NOT NULL, type TEXT NOT NULL, place TEXT NOT NULL, lat REAL, lon REAL,
-    phone TEXT, hours TEXT, address TEXT, description TEXT, source TEXT NOT NULL DEFAULT 'community'
+    phone TEXT, hours TEXT, address TEXT, description TEXT, source TEXT NOT NULL DEFAULT 'community',
+    created_at INTEGER NOT NULL DEFAULT 0
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL
@@ -65,7 +66,7 @@ function seedSqlite(db) {
     .run("0".repeat(32), "0".repeat(128));
   for (const haven of [...seedHavens, ...nearbyPharmacies]) {
     const source = seedHavens.includes(haven) ? "friend-repo" : "research-2026-11";
-    db.prepare(`INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
+    db.prepare(`INSERT OR IGNORE INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
       SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
       (SELECT 1 FROM havens WHERE source = ? AND name = ?)`)
       .run(...haven, source, source, haven[0]);
@@ -111,6 +112,26 @@ function migrateSqlite(db) {
     seedSqlite(db);
     mark(3);
   }
+  if (!applied(4)) {
+    ensureSqliteColumn(db, "havens", sqliteColumns(db, "havens"), "created_at", "INTEGER NOT NULL DEFAULT 0");
+    db.prepare("UPDATE havens SET created_at = ? WHERE created_at = 0").run(Date.now());
+    db.exec("CREATE INDEX IF NOT EXISTS reports_created_at ON reports(created_at)");
+    db.exec("CREATE INDEX IF NOT EXISTS havens_created_at ON havens(created_at)");
+    mark(4);
+  }
+  if (!applied(5)) {
+    for (const table of ["reports", "havens"]) {
+      ensureSqliteColumn(db, table, sqliteColumns(db, table), "hidden_at", "INTEGER");
+    }
+    mark(5);
+  }
+  if (!applied(6)) {
+    db.exec(`DELETE FROM havens WHERE source IN ('friend-repo', 'research-2026-11')
+      AND id NOT IN (SELECT MIN(id) FROM havens WHERE source IN ('friend-repo', 'research-2026-11') GROUP BY source, name)`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS unique_imported_havens ON havens(source, name)
+      WHERE source IN ('friend-repo', 'research-2026-11')`);
+    mark(6);
+  }
 }
 
 async function hostedColumns(client, table) {
@@ -120,7 +141,7 @@ async function hostedColumns(client, table) {
 
 async function ensureHostedColumn(client, table, columns, name, type) {
   if (!columns.has(name)) {
-    await client.execute(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    await client.execute({ sql: `ALTER TABLE ${table} ADD COLUMN ${name} ${type}`, args: [] });
     columns.add(name);
   }
 }
@@ -153,13 +174,34 @@ async function migrateHosted(client) {
     for (const haven of [...seedHavens, ...nearbyPharmacies]) {
       const source = seedHavens.includes(haven) ? "friend-repo" : "research-2026-11";
       await client.execute({
-        sql: `INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
+        sql: `INSERT OR IGNORE INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
           SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
           (SELECT 1 FROM havens WHERE source = ? AND name = ?)`,
         args: [...haven, source, source, haven[0]]
       });
     }
     await mark(3);
+  }
+  if (!applied.has(4)) {
+    const havenColumns = await hostedColumns(client, "havens");
+    await ensureHostedColumn(client, "havens", havenColumns, "created_at", "INTEGER NOT NULL DEFAULT 0");
+    await client.execute({ sql: "UPDATE havens SET created_at = ? WHERE created_at = 0", args: [Date.now()] });
+    await client.execute({ sql: "CREATE INDEX IF NOT EXISTS reports_created_at ON reports(created_at)", args: [] });
+    await client.execute({ sql: "CREATE INDEX IF NOT EXISTS havens_created_at ON havens(created_at)", args: [] });
+    await mark(4);
+  }
+  if (!applied.has(5)) {
+    for (const table of ["reports", "havens"]) {
+      await ensureHostedColumn(client, table, await hostedColumns(client, table), "hidden_at", "INTEGER");
+    }
+    await mark(5);
+  }
+  if (!applied.has(6)) {
+    await client.execute({ sql: `DELETE FROM havens WHERE source IN ('friend-repo', 'research-2026-11')
+      AND id NOT IN (SELECT MIN(id) FROM havens WHERE source IN ('friend-repo', 'research-2026-11') GROUP BY source, name)`, args: [] });
+    await client.execute({ sql: `CREATE UNIQUE INDEX IF NOT EXISTS unique_imported_havens ON havens(source, name)
+      WHERE source IN ('friend-repo', 'research-2026-11')`, args: [] });
+    await mark(6);
   }
 }
 

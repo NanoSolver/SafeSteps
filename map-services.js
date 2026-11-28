@@ -15,7 +15,10 @@ function createMapServices({
 
   async function request(url, service) {
     const count = queuedCount.get(service) ?? 0;
-    if (count >= 8) throw new MapError(503, "Map services are busy. Please retry shortly.");
+    // At most two requests wait behind an in-flight request. Together with the
+    // bounded upstream timeout this keeps a serverless invocation under the
+    // common 10 second default instead of building an unbounded queue.
+    if (count >= 3) throw new MapError(503, "Map services are busy. Please retry shortly.");
     queuedCount.set(service, count + 1);
     const previous = queues.get(service) ?? Promise.resolve();
     let release;
@@ -29,7 +32,7 @@ function createMapServices({
       const wait = Math.max(0, (nextRequest.get(service) ?? 0) - Date.now());
       if (wait) await new Promise(resolve => setTimeout(resolve, wait));
       nextRequest.set(service, Date.now() + 1100);
-      const response = await fetcher(url, { headers, signal: AbortSignal.timeout(9000) });
+      const response = await fetcher(url, { headers, signal: AbortSignal.timeout(6500) });
       const data = await response.json();
       if (response.ok || (service === "route" && ["NoSegment", "NoRoute"].includes(data?.code))) return data;
     } catch {
