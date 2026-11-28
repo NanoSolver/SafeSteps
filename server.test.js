@@ -207,10 +207,14 @@ test("community reads are bounded, map-filtered, and expire old reports", async 
     assert.equal(nearby.status, 200);
     assert.equal(nearby.body.reports.length, 1);
     assert.equal(nearby.body.reports[0].type, "Broken streetlight");
+    const reportId = nearby.body.reports[0].id;
     assert(nearby.body.havens.some(haven => haven.name === "Nearby Desk"));
     assert.equal((await owner("/api/community?south=12.97")).status, 400);
     time += 31 * 24 * 60 * 60 * 1000;
     assert.equal((await owner("/api/community")).body.reports.length, 0);
+    const other = client(app);
+    await other("/api/register", post({ ...credentials, username: "expiry-checker" }));
+    assert.equal((await other(`/api/reports/${reportId}/confirm`, post())).status, 404);
   } finally { app.close(); }
 });
 
@@ -225,9 +229,11 @@ test("community owners can remove their own reports and havens", async () => {
     const data = (await owner("/api/community")).body;
     const report = data.reports.find(item => item.own);
     const haven = data.havens.find(item => item.name === "My Shop");
+    assert.equal((await owner(`/api/reports/${report.id}`, { method: "DELETE", origin: "https://elsewhere.test" })).status, 403);
     assert.equal((await other(`/api/reports/${report.id}`, { method: "DELETE" })).status, 404);
     assert.equal((await owner(`/api/reports/${report.id}`, { method: "DELETE" })).status, 200);
     assert.equal((await owner(`/api/havens/${haven.id}`, { method: "DELETE" })).status, 200);
+    assert.equal((await other(`/api/reports/${report.id}/confirm`, post())).status, 404);
     const remaining = (await other("/api/community")).body;
     assert(!remaining.reports.some(item => item.id === report.id));
     assert(!remaining.havens.some(item => item.id === haven.id));
@@ -269,6 +275,16 @@ test("SQLite migrations and seed records remain idempotent across restarts", () 
     }
     rmdirSync(dir);
   }
+});
+
+test("hosted migrations run through the local libsql transaction API", async () => {
+  const { createClient } = require("@libsql/client");
+  const store = hosted(createClient({ url: "file::memory:" }));
+  try {
+    assert.equal((await store.get("SELECT COUNT(*) AS count FROM schema_migrations")).count, 6);
+    assert.equal((await store.get("SELECT COUNT(*) AS count FROM havens WHERE source = 'friend-repo'")).count, 5);
+    assert.equal((await store.get("PRAGMA table_info(havens)")).name, "id");
+  } finally { await store.close(); }
 });
 
 test("street map searches and routes accept geographic points beyond demo landmarks", async () => {

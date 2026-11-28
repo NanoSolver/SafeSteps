@@ -530,7 +530,8 @@ const streetMap = (() => {
           const latest = await refreshCommunity(map.getBounds());
           if (version !== communityVersion || page.signal.aborted) return;
           community = latest;
-          communityStatus.textContent = "";
+          communityStatus.textContent = latest.reportsTruncated || latest.havensTruncated ?
+            "Showing the first 300 pins. Zoom in to see more in this area." : "";
           paintCommunity();
         } catch (error) {
           if (!page.signal.aborted && version === communityVersion) communityStatus.textContent = error.message;

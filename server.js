@@ -39,14 +39,25 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
     return address?.slice(0, 80) || "unknown";
   }
 
-  function limit(bucket, key, maximum, duration, message) {
+  async function limit(bucket, key, maximum, duration, message) {
     const time = now();
-    for (const [entryKey, entry] of bucket) if (entry.until <= time) bucket.delete(entryKey);
-    const composite = `${key}:${Math.floor(time / duration)}`;
-    if (!bucket.has(composite) && bucket.size >= 4096) throw new HttpError(429, "Try again later.");
-    const entry = bucket.get(composite) ?? { count: 0, until: (Math.floor(time / duration) + 1) * duration };
-    if (++entry.count > maximum) throw new HttpError(429, message);
-    bucket.set(composite, entry);
+    const windowStart = Math.floor(time / duration) * duration;
+    const name = bucket === attempts ? "auth" : "map";
+    try {
+      await db.run("DELETE FROM rate_limits WHERE bucket = ? AND client_key = ? AND window_start < ?", name, key, windowStart);
+      const entry = await db.get(`INSERT INTO rate_limits (bucket, client_key, window_start, count)
+        VALUES (?, ?, ?, 1) ON CONFLICT(bucket, client_key, window_start) DO UPDATE
+        SET count = count + 1 WHERE count < ? RETURNING count`, name, key, windowStart, maximum);
+      if (!entry) throw new HttpError(429, message);
+    } catch (error) {
+      if (!(error instanceof StorageUnavailable)) throw error;
+      const composite = `${key}:${Math.floor(time / duration)}`;
+      for (const [entryKey, entry] of bucket) if (entry.until <= time) bucket.delete(entryKey);
+      if (!bucket.has(composite) && bucket.size >= 4096) throw new HttpError(429, "Try again later.");
+      const entry = bucket.get(composite) ?? { count: 0, until: windowStart + duration };
+      if (++entry.count > maximum) throw new HttpError(429, message);
+      bucket.set(composite, entry);
+    }
   }
 
   function setSessionCookie(res, token, maxAge) {
@@ -67,12 +78,12 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
     `, hash(token), now()) ?? null;
   }
 
-  function limitAuth(req) {
-    limit(attempts, clientAddress(req), 20, 15 * 60 * 1000, "Too many sign-in attempts. Try again later.");
+  async function limitAuth(req) {
+    await limit(attempts, clientAddress(req), 20, 15 * 60 * 1000, "Too many sign-in attempts. Try again later.");
   }
 
   async function recover(req, res) {
-    limitAuth(req);
+    await limitAuth(req);
     const body = await readJson(req);
     const username = text(body.username, 32).toLowerCase();
     const code = text(body.code, 64).toLowerCase();
@@ -90,7 +101,7 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
   }
 
   async function authenticate(req, res, register) {
-    limitAuth(req);
+    await limitAuth(req);
 
     const body = await readJson(req);
     const username = text(body.username, 32).toLowerCase();
@@ -161,7 +172,7 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
         return;
       }
       if (!path.startsWith("/api/")) throw new HttpError(404, "Page not found.");
-      if (post) {
+      if (!get) {
         const origin = req.headers.origin;
         if (req.headers["sec-fetch-site"] === "cross-site" ||
             (origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(origin))) {
@@ -172,14 +183,14 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       if (post && path === "/api/login") return await authenticate(req, res, false);
       if (post && path === "/api/password/reset") return await recover(req, res);
       if (post && (path === "/api/map/search" || path === "/api/map/walk")) {
-        limit(mapAttempts, clientAddress(req), 30, 60 * 1000, "Too many map requests. Wait a minute and try again.");
+        await limit(mapAttempts, clientAddress(req), 30, 60 * 1000, "Too many map requests. Wait a minute and try again.");
         if (path === "/api/map/search") return json(res, 200, { results: await maps.search(await readJson(req)) });
         return json(res, 200, { routes: await maps.walking(await readJson(req)) });
       }
       const user = await account(req);
       if (post && path === "/api/recovery-code") {
         if (!user) throw new HttpError(401, "Sign in first.");
-        limitAuth(req);
+        await limitAuth(req);
         const body = await readJson(req);
         const row = await db.get("SELECT * FROM accounts WHERE id = ?", user.id);
         const password = typeof body.password === "string" ? body.password : "";
@@ -222,11 +233,16 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
             (r.account_id = ?) AS own, COUNT(c.account_id) AS confirmations,
             COALESCE(MAX(c.account_id = ?), 0) AS confirmed
           FROM reports r LEFT JOIN confirmations c ON r.id = c.report_id
-          WHERE ${reportFilters.join(" AND ")} GROUP BY r.id ORDER BY r.id DESC LIMIT 300
+          WHERE ${reportFilters.join(" AND ")} GROUP BY r.id ORDER BY r.id DESC LIMIT 301
         `, user?.id ?? 0, user?.id ?? 0, ...reportArgs);
         const havens = await db.all(`SELECT id, name, type, place, lat, lon, phone, hours, address, description, source,
-            (account_id = ?) AS own FROM havens ${havenFilters.length ? `WHERE ${havenFilters.join(" AND ")}` : ""} ORDER BY id DESC LIMIT 300`, user?.id ?? 0, ...havenArgs);
-        return json(res, 200, { reports: reports.map(communityLocation), havens: havens.map(communityLocation) });
+            (account_id = ?) AS own FROM havens ${havenFilters.length ? `WHERE ${havenFilters.join(" AND ")}` : ""} ORDER BY id DESC LIMIT 301`, user?.id ?? 0, ...havenArgs);
+        return json(res, 200, {
+          reports: reports.slice(0, 300).map(communityLocation),
+          havens: havens.slice(0, 300).map(communityLocation),
+          reportsTruncated: reports.length > 300,
+          havensTruncated: havens.length > 300
+        });
       }
       if (get && path === "/api/contact") {
         const token = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
@@ -243,7 +259,9 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       const removal = /^\/api\/(reports|havens)\/(\d+)$/.exec(path);
       if (req.method === "DELETE" && removal) {
         const table = removal[1];
-        const result = await db.run(`UPDATE ${table} SET hidden_at = ? WHERE id = ? AND account_id = ? AND hidden_at IS NULL`, now(), Number(removal[2]), user.id);
+        const scrub = table === "reports" ? "place = ''" : "place = '', phone = NULL, hours = NULL, address = NULL, description = NULL";
+        const result = await db.run(`UPDATE ${table} SET hidden_at = ?, lat = NULL, lon = NULL, ${scrub}
+          WHERE id = ? AND account_id = ? AND hidden_at IS NULL`, now(), Number(removal[2]), user.id);
         if (!result.changes) throw new HttpError(404, "Community record not found.");
         return json(res, 200, {});
       }
@@ -330,7 +348,7 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       const confirmation = /^\/api\/reports\/(\d+)\/confirm$/.exec(path);
       if (post && confirmation) {
         const id = Number(confirmation[1]);
-        const report = await db.get("SELECT account_id FROM reports WHERE id = ?", id);
+        const report = await db.get("SELECT account_id FROM reports WHERE id = ? AND hidden_at IS NULL AND created_at > ?", id, now() - 30 * 24 * hour);
         if (!report) throw new HttpError(404, "Report not found.");
         if (report.account_id === user.id) throw new HttpError(409, "Another account must confirm your report.");
         await db.run("INSERT INTO confirmations VALUES (?, ?) ON CONFLICT DO NOTHING", id, user.id);

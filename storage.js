@@ -44,6 +44,10 @@ const schema = [
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket TEXT NOT NULL, client_key TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL,
+    PRIMARY KEY (bucket, client_key, window_start)
   ) STRICT`
 ];
 
@@ -149,8 +153,8 @@ async function ensureHostedColumn(client, table, columns, name, type) {
 async function migrateHosted(client) {
   const transaction = await client.transaction("write");
   try {
-  await migrateHostedTransaction(transaction);
-  await transaction.commit();
+    await migrateHostedTransaction(transaction);
+    await transaction.commit();
   } catch (error) {
     await transaction.rollback();
     throw error;

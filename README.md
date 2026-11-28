@@ -32,8 +32,9 @@ Use **Forgot password?** on the sign-in screen with your username, saved code an
 password. A successful reset consumes the code and signs out every existing session.
 Sign in again and generate a replacement code. This flow does not send email; accounts
 without a previously saved code cannot recover a forgotten password through this flow.
-Authentication throttling is per running server instance, so production deployments
-should also apply shared rate limits at the hosting layer.
+Authentication and map request limits use the connected SQLite/Turso database when
+available, so instances share counters. Without database storage they fall back to
+per-instance memory.
 
 ## Community data
 
@@ -41,7 +42,7 @@ Signed-in users can pin hazards and havens anywhere and confirm someone else’s
 
 ## Street map
 
-The map needs internet access. Leaflet displays attributed OpenStreetMap tiles. Search requests go to the Photon demo geocoder, and route coordinates go to the FOSSGIS pedestrian router. These public services are for light demo use and do not guarantee availability. Place suggestions appear after two characters and a short typing pause, with requests spaced at least 1.2 seconds apart in the browser. Search text is sent to the provider as you type. Arrow Down moves into suggestions, arrow keys move between them, Enter selects, and Escape dismisses. The server also limits each upstream service to about one request per second, allows at most two requests to wait, and times out upstream calls after 6.5 seconds. The queue and rate limits are in memory per server instance, so they are best-effort on serverless deployments; use a shared rate-limit service and a production map provider for a public launch. Set `SAFESTRIDE_GEOCODER` or `SAFESTRIDE_ROUTER` to replace those endpoints with Photon- and OSRM-compatible services.
+The map needs internet access. Leaflet displays attributed OpenStreetMap tiles. Search requests go to the Photon demo geocoder, and route coordinates go to the FOSSGIS pedestrian router. These public services are for light demo use and do not guarantee availability. Place suggestions appear after two characters and a short typing pause, with requests spaced at least 1.2 seconds apart in the browser. Search text is sent to the provider as you type. Arrow Down moves into suggestions, arrow keys move between them, Enter selects, and Escape dismisses. The server also limits each upstream service to about one request per second, allows at most two requests to wait, and times out upstream calls after 6.5 seconds. The upstream queue remains in memory per server instance; request limits share the connected database when available. Set `SAFESTRIDE_GEOCODER` or `SAFESTRIDE_ROUTER` to replace those endpoints with Photon- and OSRM-compatible services.
 
 ## Deploy on Vercel
 
