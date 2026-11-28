@@ -9,23 +9,34 @@ function createMapServices({
   router = process.env.SAFESTRIDE_ROUTER ?? "https://routing.openstreetmap.de/routed-foot/route/v1/driving/"
 } = {}) {
   const headers = { "User-Agent": "SafeStrideCollegeDemo/1.0", Accept: "application/json" };
+  const queues = new Map();
+  const queuedCount = new Map();
   const nextRequest = new Map();
 
   async function request(url, service) {
-    const time = Date.now();
-    if (time < (nextRequest.get(service) ?? 0)) {
-      throw new MapError(429, "Please wait a second before trying again.");
-    }
-    nextRequest.set(service, time + 1100);
+    const count = queuedCount.get(service) ?? 0;
+    if (count >= 8) throw new MapError(503, "Map services are busy. Please retry shortly.");
+    queuedCount.set(service, count + 1);
+    const previous = queues.get(service) ?? Promise.resolve();
+    let release;
+    const turn = new Promise(resolve => { release = resolve; });
+    queues.set(service, previous.then(() => turn));
     const error = new MapError(503, service === "search" ?
       "Place search is temporarily unavailable. You can still choose a point on the map." :
       "Walking directions are temporarily unavailable. Try again in a moment.");
     try {
+      await previous;
+      const wait = Math.max(0, (nextRequest.get(service) ?? 0) - Date.now());
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      nextRequest.set(service, Date.now() + 1100);
       const response = await fetcher(url, { headers, signal: AbortSignal.timeout(9000) });
       const data = await response.json();
       if (response.ok || (service === "route" && ["NoSegment", "NoRoute"].includes(data?.code))) return data;
     } catch {
       throw error;
+    } finally {
+      release();
+      queuedCount.set(service, Math.max(0, (queuedCount.get(service) ?? 1) - 1));
     }
     throw error;
   }
