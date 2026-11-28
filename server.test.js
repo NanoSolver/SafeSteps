@@ -161,6 +161,9 @@ test("accounts and shared community records work across independent sessions", a
     assert.equal(imported.length, 5);
     assert.equal(imported.find(haven => haven.name === "Metro Station Security Desk").phone, "+91 80 2296 9200");
     assert.equal(imported.find(haven => haven.name === "Church Street Night Cafe").hours, "6pm-4am");
+    const nearby = havens.filter(haven => haven.source === "research-2026-11");
+    assert.equal(nearby.length, 4);
+    assert.equal(nearby.find(haven => haven.name === "Apollo Pharmacy — College Main Road").hours, "9:00 AM–11:00 PM daily");
     assert.equal((await first("/api/logout", post())).status, 200);
     assert.equal((await first("/api/session")).body.account, null);
     assert.equal((await first("/api/login", post(credentials))).status, 200);

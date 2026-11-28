@@ -248,7 +248,7 @@ function havens(profile) {
   main.innerHTML = `<div class="content split">
     <section><h1>Safe Havens</h1><p class="muted">A helping hand along the way — pharmacies, shops and security desks where you can find support.</p>
       <div class="list">${entries.length ? entries.map(haven => `
-        <article class="entry"><h3>${escapeHtml(haven.name)}</h3><p class="muted">${escapeHtml(haven.type)}${haven.landmark ? " · Near " + escapeHtml(haven.landmark) : ""} · Community listed</p>
+        <article class="entry"><h3>${escapeHtml(haven.name)}</h3><p class="muted">${escapeHtml(haven.type)}${haven.landmark ? " · Near " + escapeHtml(haven.landmark) : ""} · ${haven.source === "research-2026-11" ? "Online listing" : "Community listed"}</p>
         ${haven.address ? `<p>${escapeHtml(haven.address)}</p>` : ""}${haven.hours ? `<p>Hours: ${escapeHtml(haven.hours)}</p>` : ""}
         ${haven.phone ? `<p><a class="text-link" href="tel:${escapeHtml(haven.phone).replaceAll(" ", "")}">Call ${escapeHtml(haven.phone)}</a></p>` : ""}
         <button class="button secondary" type="button" data-haven="${haven.id}">Walk here →</button></article>`).join("") :

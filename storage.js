@@ -51,15 +51,23 @@ const seedHavens = [
   ["Trinity Wellness Pharmacy 24/7", "Pharmacy", "Trinity Circle", 12.9730, 77.6170, "+91 80 4155 7711", "24/7", "Trinity Circle, MG Road East"]
 ];
 
+const nearbyPharmacies = [
+  ["Apollo Pharmacy — College Main Road", "Pharmacy", "Dayananda Sagar College Main Road", 12.909578, 77.5641601, "+91 80 2295 7420", "9:00 AM–11:00 PM daily", "Shop 1707, College Main Road, Kumaraswamy Layout"],
+  ["Tata 1mg Pharmacy — Kumaraswamy Layout", "Pharmacy", "Kumaraswamy Layout", 12.9068, 77.5680, "+91 88 2666 1438", "7:00 AM–11:00 PM daily", "Site 1036, 50 Feet Road, 1st Stage, Kumaraswamy Layout"],
+  ["MedPlus Pharmacy — near Dayananda Sagar College", "Pharmacy", "Dayananda Sagar College Main Road", 12.9095, 77.5659, "+91 80 2296 0701", "8:00 AM–9:00 PM daily", "Shop 1, No. 1711, 50 Feet Road, near Dayananda Sagar College"],
+  ["Sri Gururaj Pharma", "Pharmacy", "14th Main Road, Kumaraswamy Layout", 12.90293, 77.56170, "+91 99 8013 7190", "5:00 AM–10:30 PM (listing; confirm by phone)", "No. 1527, 14th Main Road, 1st Stage, near HDFC Bank ATM"]
+];
+
 function seedSqlite(db) {
   db.prepare(`INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
     VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`)
     .run("0".repeat(32), "0".repeat(128));
-  for (const haven of seedHavens) {
+  for (const haven of [...seedHavens, ...nearbyPharmacies]) {
+    const source = seedHavens.includes(haven) ? "friend-repo" : "research-2026-11";
     db.prepare(`INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
-      SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, 'friend-repo' WHERE NOT EXISTS
-      (SELECT 1 FROM havens WHERE source = 'friend-repo' AND name = ?)`)
-      .run(...haven, haven[0]);
+      SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+      (SELECT 1 FROM havens WHERE source = ? AND name = ?)`)
+      .run(...haven, source, source, haven[0]);
   }
 }
 
@@ -114,11 +122,14 @@ function hosted(client) {
     }
     await client.execute({ sql: `INSERT OR IGNORE INTO accounts (id, username, display_name, salt, password_hash)
       VALUES (0, 'safestride-community', 'SafeStride Community', ?, ?)`, args: ["0".repeat(32), "0".repeat(128)] });
-    for (const haven of seedHavens) await client.execute({
+    for (const haven of [...seedHavens, ...nearbyPharmacies]) {
+      const source = seedHavens.includes(haven) ? "friend-repo" : "research-2026-11";
+      await client.execute({
       sql: `INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, address, source)
-        SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, 'friend-repo' WHERE NOT EXISTS
-        (SELECT 1 FROM havens WHERE source = 'friend-repo' AND name = ?)`, args: [...haven, haven[0]]
-    });
+        SELECT 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+        (SELECT 1 FROM havens WHERE source = ? AND name = ?)`, args: [...haven, source, source, haven[0]]
+      });
+    }
   }
   async function execute(sql, args) {
     ready ??= initialize().catch(error => {
