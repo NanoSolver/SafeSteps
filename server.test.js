@@ -240,6 +240,26 @@ test("community owners can remove their own reports and havens", async () => {
   } finally { app.close(); }
 });
 
+test("account deletion removes sessions, check-ins, reports, and havens atomically", async () => {
+  const app = createApp();
+  try {
+    const owner = client(app);
+    await owner("/api/register", post(credentials));
+    await owner("/api/walk", post({ minutes: 30 }));
+    await owner("/api/reports", post({ type: "Other hazard", lat: 12.97, lon: 77.60 }));
+    await owner("/api/havens", post({ name: "Temporary Desk", type: "Shop", lat: 12.97, lon: 77.60 }));
+    const removed = await owner("/api/account", { method: "DELETE" });
+    assert.equal(removed.status, 200);
+    assert.match(removed.headers["set-cookie"], /Max-Age=0/);
+    assert.equal((await owner("/api/session")).body.account, null);
+    const successor = client(app);
+    assert.equal((await successor("/api/register", post(credentials))).status, 201);
+    const community = (await successor("/api/community")).body;
+    assert(!community.reports.some(report => report.type === "Other hazard"));
+    assert(!community.havens.some(haven => haven.name === "Temporary Desk"));
+  } finally { app.close(); }
+});
+
 test("report and haven hourly caps hold under concurrent submissions", async () => {
   const app = createApp();
   try {

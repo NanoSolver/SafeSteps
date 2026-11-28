@@ -143,8 +143,24 @@ function auth(account) {
       <form class="stack" id="recovery-setup"><label>Current password<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
       <button class="button">Generate recovery code</button><p role="status"></p></form>
       <div id="saved-code" hidden><p>Save this code in your password manager. It is shown only here and can be used once.</p><input aria-label="Recovery code" readonly spellcheck="false"><p>After resetting your password, sign in and generate a new code.</p></div>
-      <div class="stack"><a class="button" href="#walk">Walk check-in</a></div></section>`;
+      <div class="stack"><a class="button" href="#walk">Walk check-in</a>
+        <button class="button secondary" id="delete-account" type="button">Delete account and my data</button>
+        <p class="status" id="account-delete-status" role="status"></p></div></section>`;
     const form = main.querySelector("#recovery-setup");
+    main.querySelector("#delete-account").addEventListener("click", async event => {
+      if (!window.confirm("Permanently delete your account, walks, reports, havens, and recovery code?")) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await api("/api/account", { method: "DELETE" });
+        profile = null;
+        location.hash = "home";
+        await render();
+      } catch (error) {
+        main.querySelector("#account-delete-status").textContent = error.message;
+        button.disabled = false;
+      }
+    });
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const button = form.querySelector("button");

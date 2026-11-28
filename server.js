@@ -256,6 +256,19 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
           location: fresh ? { lat: row.location_lat, lon: row.location_lon, updatedAt: row.location_updated_at } : null });
       }
       if (!user) throw new HttpError(401, "Sign in to continue.");
+      if (req.method === "DELETE" && path === "/api/account") {
+        await db.batch([
+          { sql: "DELETE FROM confirmations WHERE account_id = ? OR report_id IN (SELECT id FROM reports WHERE account_id = ?)", args: [user.id, user.id] },
+          { sql: "DELETE FROM reports WHERE account_id = ?", args: [user.id] },
+          { sql: "DELETE FROM havens WHERE account_id = ?", args: [user.id] },
+          { sql: "DELETE FROM walks WHERE account_id = ?", args: [user.id] },
+          { sql: "DELETE FROM recovery_codes WHERE account_id = ?", args: [user.id] },
+          { sql: "DELETE FROM sessions WHERE account_id = ?", args: [user.id] },
+          { sql: "DELETE FROM accounts WHERE id = ?", args: [user.id] }
+        ]);
+        setSessionCookie(res, "", 0);
+        return json(res, 200, {});
+      }
       const removal = /^\/api\/(reports|havens)\/(\d+)$/.exec(path);
       if (req.method === "DELETE" && removal) {
         const table = removal[1];

@@ -243,6 +243,17 @@ function sqlite(database) {
     get: (sql, ...args) => db.prepare(sql).get(...args),
     all: (sql, ...args) => db.prepare(sql).all(...args),
     run: (sql, ...args) => db.prepare(sql).run(...args),
+    batch: statements => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const results = statements.map(({ sql, args }) => db.prepare(sql).run(...args));
+        db.exec("COMMIT");
+        return results;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
     close: () => db.close()
   };
 }
@@ -267,10 +278,21 @@ function hosted(client) {
       throw new StorageUnavailable();
     }
   }
+  async function batch(statements) {
+    ready ??= initialize().catch(error => { ready = undefined; throw error; });
+    try {
+      await ready;
+      return await client.batch(statements, "write");
+    } catch (error) {
+      console.error("Hosted database request failed.", error.code ?? error.name);
+      throw new StorageUnavailable();
+    }
+  }
   return {
     get: async (sql, ...args) => (await execute(sql, args)).rows[0],
     all: async (sql, ...args) => (await execute(sql, args)).rows,
     run: (sql, ...args) => execute(sql, args),
+    batch,
     close: () => client.close()
   };
 }
