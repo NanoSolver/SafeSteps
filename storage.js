@@ -147,6 +147,17 @@ async function ensureHostedColumn(client, table, columns, name, type) {
 }
 
 async function migrateHosted(client) {
+  const transaction = await client.transaction("write");
+  try {
+  await migrateHostedTransaction(transaction);
+  await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+async function migrateHostedTransaction(client) {
   const rows = await client.execute({ sql: "SELECT version FROM schema_migrations", args: [] });
   const applied = new Set(rows.rows.map(row => row.version));
   async function mark(version) {

@@ -2,6 +2,7 @@
 
 const main = document.querySelector("#main");
 const header = document.querySelector("#site-header");
+const escapeHtml = window.SafeStrideHtml.escapeHtml;
 const pages = { home: "Community safe walking routes", map: "Plan a walk", havens: "Safe Havens", about: "How SafeStride works", auth: "Sign in", walk: "Walk check-in" };
 let profile = null;
 let community = { reports: [], havens: [] };
@@ -35,12 +36,6 @@ async function refreshCommunity(bounds) {
   community = data;
   communityError = "";
   return data;
-}
-
-function escapeHtml(value) {
-  const node = document.createElement("span");
-  node.textContent = value;
-  return node.innerHTML;
 }
 
 function footer() {

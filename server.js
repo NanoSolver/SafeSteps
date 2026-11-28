@@ -20,6 +20,7 @@ const files = new Map([
   ["/", ["index.html", "text/html"]],
   ["/index.html", ["index.html", "text/html"]],
   ["/styles.css", ["styles.css", "text/css"]],
+  ["/html-utils.js", ["html-utils.js", "text/javascript"]],
   ["/app.js", ["app.js", "text/javascript"]],
   ["/street-map.js", ["street-map.js", "text/javascript"]],
   ["/check-in.js", ["check-in.js", "text/javascript"]]

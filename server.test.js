@@ -320,6 +320,14 @@ test("Vercel rewrites reach the same APIs and check-ins share hosted storage acr
     },
     async execute({ sql, args }) {
       return { rows: db.prepare(sql).all(...args) };
+    },
+    async transaction(mode) {
+      assert.equal(mode, "write");
+      return {
+        execute: async ({ sql, args }) => ({ rows: db.prepare(sql).all(...args) }),
+        commit: async () => {},
+        rollback: async () => {}
+      };
     }
   };
   function rewrite(path, query = "") {
