@@ -1,14 +1,15 @@
 "use strict";
 
 const { createServer } = require("node:http");
-const { createHash, randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
+const { randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { sqlite, StorageUnavailable } = require("./storage");
 const { headers: publicHeaders } = require("./vercel.json");
-const { places } = require("./routes");
+const { places } = require("./landmarks");
 const { createMapServices, coordinate, MapError } = require("./map-services");
+const { HttpError, hash, text, json, readJson } = require("./http-utils");
 
 const derive = promisify(scrypt);
 const hour = 60 * 60 * 1000;
@@ -25,50 +26,6 @@ const files = new Map([
 ]);
 const reportTypes = ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"];
 const havenTypes = ["Security desk", "Pharmacy", "Shop", "Other"];
-
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function hash(token) {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-function text(value, limit) {
-  return typeof value === "string" && value.length <= limit ? value.trim() : "";
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(body));
-}
-
-async function readJson(req) {
-  if (req.headers["content-type"]?.split(";")[0] !== "application/json") {
-    throw new HttpError(415, "Send a JSON request.");
-  }
-  let size = 0;
-  const chunks = [];
-  // Keep the connection available for the 413 response if the body exceeds the limit.
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > 4096) {
-      req.resume();
-      throw new HttpError(413, "Request is too large.");
-    }
-    chunks.push(chunk);
-  }
-  try {
-    const body = JSON.parse(Buffer.concat(chunks));
-    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
-    return body;
-  } catch {
-    throw new HttpError(400, "Invalid request data.");
-  }
-}
 
 function createApp({ database = ":memory:", store, now = Date.now, secureCookie = false, maps = createMapServices() } = {}) {
   const db = store ?? sqlite(database);
