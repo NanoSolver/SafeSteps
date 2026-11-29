@@ -4,6 +4,7 @@ const main = document.querySelector("#main");
 const header = document.querySelector("#site-header");
 const escapeHtml = window.SafeStrideHtml.escapeHtml;
 const icon = window.SafeStrideUI.icon;
+const distance = window.SafeStrideUI.formatDistance;
 const pages = { home: "Community safe walking routes", map: "Plan a walk", havens: "Safe Havens", about: "How SafeStride works", auth: "Sign in", walk: "Walk check-in" };
 let profile = null;
 let community = { reports: [], havens: [] };
@@ -272,7 +273,12 @@ function havens(profile) {
       if (filter === "24/7") return /24\s*\/\s*7|24\s*hours|open\s*24/i.test(haven.hours ?? "");
       return filter === "all" || haven.type === filter;
     });
-    if (nearMe && origin) results = [...results].sort((a, b) => haversine(origin, a) - haversine(origin, b));
+    if (nearMe && origin) results = [...results].sort((a, b) => {
+      const aHasLocation = Number.isFinite(a.lat) && Number.isFinite(a.lon);
+      const bHasLocation = Number.isFinite(b.lat) && Number.isFinite(b.lon);
+      if (aHasLocation !== bHasLocation) return aHasLocation ? -1 : 1;
+      return aHasLocation ? haversine(origin, a) - haversine(origin, b) : 0;
+    });
     return results;
   }
   function draw() {
