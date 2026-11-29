@@ -208,6 +208,8 @@ button:disabled { cursor: default; opacity: .6; }
 .map-layers .map-actions { margin-top: 9px; }
 .map-toggle { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
 .map-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
+.map-layer-note, .map-layer-status { margin-top: 8px; color: var(--muted); font-size: .76rem; line-height: 1.45; }
+.map-layer-status:empty { display: none; }
 .report-card { padding-top: 16px; }
 .report-card > p { color: var(--muted); font-size: .83rem; margin: 8px 0 12px; }
 .report-card .plain-control { display: inline-flex; align-items: center; gap: 7px; }

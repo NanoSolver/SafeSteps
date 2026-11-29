@@ -53,6 +53,7 @@ const streetMap = (() => {
     let pins;
     let reports;
     let havens;
+    let roadSignals;
     let picker;
     let draft;
     let routeRequest;
@@ -60,6 +61,9 @@ const streetMap = (() => {
     let searchKey;
     let searchTimer;
     let communityTimer;
+    let roadSignalTimer;
+    let roadSignalRequest;
+    let roadSignalVersion = 0;
     let communityVersion = 0;
     let adviceVersion = 0;
     let adviceRequest;
@@ -113,7 +117,10 @@ const streetMap = (() => {
           <div class="map-actions">
             <label class="map-toggle"><input type="checkbox" id="show-reports" checked>Hazards</label>
             <label class="map-toggle"><input type="checkbox" id="show-havens" checked>Community havens</label>
+            <label class="map-toggle"><input type="checkbox" id="show-road-signals" checked>Potential road concerns</label>
           </div>
+          <p class="map-layer-note">Road sections explicitly tagged as unlit or without a sidewalk in OpenStreetMap. Missing tags are unknown.</p>
+          <p id="road-signal-status" class="map-layer-status" role="status" aria-live="polite">Loading mapped road conditions…</p>
         </section>
         <section class="report-card" aria-labelledby="report-card-title">
           <h2 id="report-card-title">Report a hazard</h2>
@@ -124,7 +131,7 @@ const streetMap = (() => {
           <div id="pin-form"></div>
           <p id="community-status" class="status" role="status"></p>
         </section>
-        <details class="map-privacy"><summary>${icon("info")}Privacy and map data</summary><p>Search text is sent to the map provider while you search. Route points and nearby hazard locations may be sent to the routing provider when you request directions.</p></details>
+        <details class="map-privacy"><summary>${icon("info")}Privacy and map data</summary><p>Search text is sent to the map provider while you search. Route points and nearby hazard locations may be sent to the routing provider when you request directions. When this layer is on, the visible map bounds are sent to the OpenStreetMap Overpass service.</p></details>
         <p class="map-footnote"><a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Walking data</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></p>
         </div>
       </aside>
@@ -151,6 +158,7 @@ const streetMap = (() => {
     const mapLoading = get("#map-loading");
     const instruction = get("#pin-instruction");
     const communityStatus = get("#community-status");
+    const roadSignalStatus = get("#road-signal-status");
     const pinForm = get("#pin-form");
     communityStatus.textContent = communityError;
     for (const key of ["from", "to"]) {
@@ -777,6 +785,78 @@ const streetMap = (() => {
       }, 180);
     }
 
+    function paintRoadSignals(data) {
+      roadSignals.clearLayers();
+      for (const road of data.roads ?? []) {
+        const reasons = [
+          road.litNo && "This road is tagged as unlit (lit=no).",
+          road.sidewalkNo && "This road is tagged as having no sidewalk (sidewalk=no)."
+        ].filter(Boolean);
+        const popup = document.createElement("div");
+        popup.className = "street-popup";
+        const heading = document.createElement("strong");
+        heading.textContent = "Mapped road condition";
+        const detail = document.createElement("p");
+        detail.textContent = reasons.join(" ");
+        const source = document.createElement("p");
+        source.textContent = `OpenStreetMap · ${road.roadType}`;
+        const sourceLink = document.createElement("a");
+        sourceLink.href = `https://www.openstreetmap.org/way/${road.id}`;
+        sourceLink.target = "_blank";
+        sourceLink.rel = "noopener";
+        sourceLink.textContent = "View this mapped road";
+        popup.append(heading, detail, source, sourceLink);
+        L.polyline(road.geometry, {
+          color: road.litNo && road.sidewalkNo ? "#a64c30" : "#a36a20",
+          weight: 6, opacity: 0.88, dashArray: "5 7", lineCap: "round", lineJoin: "round"
+        }).bindPopup(popup).addTo(roadSignals);
+      }
+    }
+
+    function loadRoadSignals() {
+      clearTimeout(roadSignalTimer);
+      roadSignalRequest?.abort();
+      roadSignalRequest = null;
+      const version = ++roadSignalVersion;
+      if (!map || !get("#show-road-signals").checked) {
+        roadSignalStatus.textContent = "Layer hidden.";
+        return;
+      }
+      if (map.getZoom() < 13) {
+        roadSignals.clearLayers();
+        roadSignalStatus.textContent = "Zoom in to inspect mapped road conditions.";
+        return;
+      }
+      const bounds = map.getBounds();
+      const area = {
+        south: bounds.getSouth(), west: bounds.getWest(),
+        north: bounds.getNorth(), east: bounds.getEast()
+      };
+      roadSignalStatus.textContent = "Checking mapped road conditions…";
+      roadSignalTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        roadSignalRequest = controller;
+        try {
+          const data = await api("/api/map/road-signals", { method: "POST", body: area, signal: controller.signal });
+          if (version !== roadSignalVersion || page.signal.aborted) return;
+          paintRoadSignals(data);
+          if (data.reason === "outside-pilot-area") {
+            roadSignalStatus.textContent = "Mapped road concerns are available in the Bengaluru pilot area.";
+          } else if (data.reason === "zoom-in") {
+            roadSignalStatus.textContent = "Zoom in to inspect a smaller area.";
+          } else if (data.roads.length) {
+            roadSignalStatus.textContent = `${data.roads.length} mapped road section${data.roads.length === 1 ? "" : "s"} shown · OpenStreetMap`;
+          } else {
+            roadSignalStatus.textContent = "No explicit lighting or sidewalk concern tags found here. This does not mean the roads are safe.";
+          }
+        } catch (error) {
+          if (!page.signal.aborted && version === roadSignalVersion && error.name !== "AbortError") {
+            roadSignalStatus.textContent = error.message;
+          }
+        }
+      }, 350);
+    }
+
     for (const [selector, layer] of [["#show-reports", () => reports], ["#show-havens", () => havens]]) {
       const checkbox = get(selector);
       checkbox.addEventListener("change", () => {
@@ -785,6 +865,18 @@ const streetMap = (() => {
         else layer().remove();
       });
     }
+    get("#show-road-signals").addEventListener("change", event => {
+      if (event.currentTarget.checked) {
+        roadSignals?.addTo(map);
+        loadRoadSignals();
+      } else {
+        clearTimeout(roadSignalTimer);
+        roadSignalRequest?.abort();
+        roadSignals?.clearLayers();
+        roadSignals?.remove();
+        roadSignalStatus.textContent = "Layer hidden.";
+      }
+    });
 
     showRoutes();
     if (pendingPicker && profile) togglePicker(pendingPicker);
@@ -807,11 +899,15 @@ const streetMap = (() => {
       lines = L.layerGroup().addTo(map);
       reports = L.layerGroup();
       havens = L.layerGroup();
+      roadSignals = L.layerGroup();
       if (get("#show-reports").checked) reports.addTo(map);
       if (get("#show-havens").checked) havens.addTo(map);
+      if (get("#show-road-signals").checked) roadSignals.addTo(map);
       pins = L.layerGroup().addTo(map);
       map.on("moveend", loadVisibleCommunity);
+      map.on("moveend", loadRoadSignals);
       loadVisibleCommunity();
+      loadRoadSignals();
       map.on("click", ({ latlng }) => {
         const mode = picker || (!endpoints.from ? "from" : !endpoints.to ? "to" : null);
         if (!mode) return;
@@ -838,8 +934,10 @@ const streetMap = (() => {
     return () => {
       page.abort();
       clearTimeout(searchTimer);
+      clearTimeout(roadSignalTimer);
       routeRequest?.abort();
       searchRequest?.abort();
+      roadSignalRequest?.abort();
       resize.disconnect();
       if (map) {
         mapView = { centre: map.getCenter(), zoom: map.getZoom() };

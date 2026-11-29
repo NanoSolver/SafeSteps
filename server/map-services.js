@@ -6,14 +6,16 @@ const coordinate = point => Number.isFinite(point?.lat) && Number.isFinite(point
 function createMapServices({
   fetcher = fetch,
   geocoder = process.env.SAFESTRIDE_GEOCODER ?? "https://photon.komoot.io/api/",
-  router = process.env.SAFESTRIDE_ROUTER ?? "https://routing.openstreetmap.de/routed-foot/route/v1/driving/"
+  router = process.env.SAFESTRIDE_ROUTER ?? "https://routing.openstreetmap.de/routed-foot/route/v1/driving/",
+  overpass = process.env.SAFESTRIDE_OVERPASS ?? "https://overpass-api.de/api/interpreter"
 } = {}) {
   const headers = { "User-Agent": "SafeStrideCollegeDemo/1.0", Accept: "application/json" };
   const queues = new Map();
   const queuedCount = new Map();
   const nextRequest = new Map();
+  const roadCache = new Map();
 
-  async function request(url, service, { timeoutMs = 6500 } = {}) {
+  async function request(url, service, { timeoutMs = 6500, method = "GET", body } = {}) {
     const count = queuedCount.get(service) ?? 0;
     // At most two requests wait behind an in-flight request. Together with the
     // bounded upstream timeout this keeps a serverless invocation under the
@@ -26,13 +28,17 @@ function createMapServices({
     queues.set(service, previous.then(() => turn));
     const error = new MapError(503, service === "search" ?
       "Place search is temporarily unavailable. You can still choose a point on the map." :
+      service === "osm" ? "OpenStreetMap road details are temporarily unavailable." :
       "Walking directions are temporarily unavailable. Try again in a moment.");
     try {
       await previous;
       const wait = Math.max(0, (nextRequest.get(service) ?? 0) - Date.now());
       if (wait) await new Promise(resolve => setTimeout(resolve, wait));
       nextRequest.set(service, Date.now() + 1100);
-      const response = await fetcher(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      const response = await fetcher(url, {
+        headers: body ? { ...headers, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" } : headers,
+        method, body, signal: AbortSignal.timeout(timeoutMs)
+      });
       const data = await response.json();
       if (response.ok || (service === "route" && ["NoSegment", "NoRoute"].includes(data?.code))) return data;
     } catch {
@@ -68,6 +74,57 @@ function createMapServices({
         detail: parts.slice(1).join(", ")
       }];
     }).slice(0, 6);
+  }
+
+  async function roadSignals({ south, west, north, east } = {}) {
+    const [s, w, n, e] = [south, west, north, east].map(Number);
+    if (![s, w, n, e].every(Number.isFinite) || s >= n || w >= e ||
+        s < -85 || n > 85 || w < -180 || e > 180) {
+      throw new MapError(400, "Choose a valid map area.");
+    }
+
+    // This prototype covers the Bengaluru pilot area, using explicit OSM tags only.
+    const pilot = { south: 12.75, west: 77.35, north: 13.20, east: 77.80 };
+    const clipped = {
+      south: Math.max(s, pilot.south), west: Math.max(w, pilot.west),
+      north: Math.min(n, pilot.north), east: Math.min(e, pilot.east)
+    };
+    if (clipped.south >= clipped.north || clipped.west >= clipped.east) {
+      return { roads: [], reason: "outside-pilot-area" };
+    }
+    if (clipped.north - clipped.south > 0.12 || clipped.east - clipped.west > 0.12) {
+      return { roads: [], reason: "zoom-in" };
+    }
+
+    const rounded = Object.fromEntries(Object.entries(clipped).map(([key, value]) => [key, Number(value.toFixed(4))]));
+    const cacheKey = Object.values(rounded).map(value => value.toFixed(4)).join(",");
+    const cached = roadCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.result;
+
+    const box = [rounded.south, rounded.west, rounded.north, rounded.east].join(",");
+    const query = `[out:json][timeout:5];(way["highway"]["lit"="no"](${box});way["highway"]["sidewalk"="no"](${box}););out geom;`;
+    const data = await request(overpass, "osm", {
+      method: "POST", body: new URLSearchParams({ data: query }).toString(), timeoutMs: 5500
+    });
+    const roads = (Array.isArray(data?.elements) ? data.elements : []).flatMap(way => {
+      const tags = way?.tags ?? {};
+      const geometry = Array.isArray(way?.geometry) ? way.geometry : [];
+      const litNo = tags.lit === "no";
+      const sidewalkNo = tags.sidewalk === "no";
+      if (way?.type !== "way" || !Number.isSafeInteger(way.id) || (!litNo && !sidewalkNo) ||
+          geometry.length < 2 || geometry.length > 1000 ||
+          !geometry.every(point => coordinate({ lat: point.lat, lon: point.lon }))) return [];
+      return [{
+        id: way.id,
+        roadType: String(tags.highway ?? "road").slice(0, 40),
+        litNo, sidewalkNo,
+        geometry: geometry.map(point => [point.lat, point.lon])
+      }];
+    }).slice(0, 200);
+    const result = { roads, reason: roads.length ? "mapped-tags" : "no-mapped-tags" };
+    roadCache.set(cacheKey, { result, expiresAt: Date.now() + 120_000 });
+    if (roadCache.size > 80) roadCache.delete(roadCache.keys().next().value);
+    return result;
   }
 
   function routeUrl(points) {
@@ -183,7 +240,7 @@ function createMapServices({
     return routes.map(({ seconds, ...route }) => route);
   }
 
-  return { search, walking };
+  return { search, walking, roadSignals };
 }
 
 class MapError extends Error {

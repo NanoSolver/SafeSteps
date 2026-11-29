@@ -177,9 +177,10 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
       if (post && path === "/api/register") return await authenticate(req, res, true);
       if (post && path === "/api/login") return await authenticate(req, res, false);
       if (post && path === "/api/password/reset") return await recover(req, res);
-      if (post && (path === "/api/map/search" || path === "/api/map/walk")) {
+      if (post && ["/api/map/search", "/api/map/walk", "/api/map/road-signals"].includes(path)) {
         await limit(mapAttempts, clientAddress(req), 30, 60 * 1000, "Too many map requests. Wait a minute and try again.");
         if (path === "/api/map/search") return json(res, 200, { results: await maps.search(await readJson(req)) });
+        if (path === "/api/map/road-signals") return json(res, 200, await maps.roadSignals(await readJson(req)));
         return json(res, 200, { routes: await maps.walking(await readJson(req)) });
       }
       if (post && path === "/api/map/advice") {
