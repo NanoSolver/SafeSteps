@@ -253,6 +253,8 @@ function forgotPassword() {
 
 function havens(profile) {
   let active = true;
+  let locationAttempt = 0;
+  let locationTimer;
   const entries = community.havens;
   let filter = "all";
   let nearMe = false;
@@ -282,7 +284,7 @@ function havens(profile) {
           <div class="filter-chips" role="group" aria-label="Filter Safe Havens">
             ${[["all", "All"], ["24/7", "24/7"], ["Pharmacy", "Pharmacy"], ["Security desk", "Security desk"]].map(([value, label]) => `<button type="button" class="filter-chip" data-haven-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join("")}
           </div>
-          <button type="button" id="sort-nearest" class="plain-control haven-sort" aria-pressed="${nearMe}">${icon("pin")}${nearMe ? "Nearest first" : "Sort by distance"}</button>
+          <button type="button" id="sort-nearest" class="plain-control haven-sort" aria-pressed="${nearMe}" aria-busy="false">${icon("pin")}${nearMe ? "Nearest first" : "Sort by distance"}</button>
         </div>
         <p class="haven-status" role="status">${escapeHtml(listStatus || (nearMe ? "Sorted by distance from your location." : ""))}</p>
         <div class="list haven-cards">${shown.length ? shown.map(haven => {
@@ -309,24 +311,66 @@ function havens(profile) {
   draw();
   main.onclick = event => {
     const chip = event.target.closest("[data-haven-filter]");
-    if (chip) { filter = chip.dataset.havenFilter; listStatus = ""; draw(); return; }
+    if (chip) {
+      locationAttempt++;
+      clearTimeout(locationTimer);
+      filter = chip.dataset.havenFilter;
+      listStatus = "";
+      draw();
+      return;
+    }
     const sort = event.target.closest("#sort-nearest");
     if (sort) {
-      if (nearMe) { nearMe = false; origin = null; listStatus = ""; draw(); return; }
+      if (nearMe) {
+        locationAttempt++;
+        clearTimeout(locationTimer);
+        nearMe = false;
+        origin = null;
+        listStatus = "";
+        draw();
+        return;
+      }
       if (!navigator.geolocation) { listStatus = "Location is unavailable in this browser."; draw(); return; }
+      const attempt = ++locationAttempt;
       sort.disabled = true;
+      sort.setAttribute("aria-busy", "true");
       sort.textContent = "Finding your location…";
-      navigator.geolocation.getCurrentPosition(({ coords }) => {
-        if (!active) return;
-        origin = { lat: coords.latitude, lon: coords.longitude };
-        nearMe = true;
-        listStatus = "Sorted by distance from your location.";
+      // Some browsers wait indefinitely for the user to answer the location
+      // permission prompt, so give the UI its own deadline as a fallback.
+      locationTimer = setTimeout(() => {
+        if (!active || attempt !== locationAttempt) return;
+        locationAttempt++;
+        listStatus = "Location is still waiting for browser permission. Allow access in the address bar, then try again.";
         draw();
-      }, () => {
-        if (!active) return;
-        listStatus = "Couldn’t get your location. Allow location access, then try again.";
-        draw();
-      }, { timeout: 8000 });
+      }, 12_000);
+      try {
+        navigator.geolocation.getCurrentPosition(({ coords }) => {
+          if (!active || attempt !== locationAttempt) return;
+          clearTimeout(locationTimer);
+          origin = { lat: coords.latitude, lon: coords.longitude };
+          if (!Number.isFinite(origin.lat) || !Number.isFinite(origin.lon)) {
+            origin = null;
+            listStatus = "Your browser returned an invalid location. Try again.";
+            draw();
+            return;
+          }
+          nearMe = true;
+          listStatus = "Sorted by distance from your location.";
+          draw();
+        }, () => {
+          if (!active || attempt !== locationAttempt) return;
+          clearTimeout(locationTimer);
+          listStatus = "Couldn’t get your location. Allow location access, then try again.";
+          draw();
+        }, { enableHighAccuracy: false, maximumAge: 60_000, timeout: 10_000 });
+      } catch {
+        clearTimeout(locationTimer);
+        if (active && attempt === locationAttempt) {
+          locationAttempt++;
+          listStatus = "Couldn’t start location lookup. Check browser permissions, then try again.";
+          draw();
+        }
+      }
       return;
     }
     if (event.target.closest("#pin-haven")) { streetMap.pickHaven(); location.hash = "map"; return; }
@@ -336,7 +380,12 @@ function havens(profile) {
       if (haven) { streetMap.setDestination(haven); location.hash = "map"; }
     }
   };
-  return () => { active = false; main.onclick = null; };
+  return () => {
+    active = false;
+    locationAttempt++;
+    clearTimeout(locationTimer);
+    main.onclick = null;
+  };
 }
 
 async function render(moveFocus = false) {
