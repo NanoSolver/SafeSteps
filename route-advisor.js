@@ -19,7 +19,8 @@ function createRouteAdvisor({
       minutes: bounded(route?.minutes, 1, 180),
       hazards: bounded(route?.hazards, 0, 100),
       blockedRamps: bounded(route?.blockedRamps, 0, 100),
-      havens: bounded(route?.havens, 0, 100)
+      havens: bounded(route?.havens, 0, 100),
+      hazardDetour: route?.hazardDetour === true
     }));
     if (candidates.some(route => Object.values(route).some(value => value === null))) {
       return { available: false, reasonCode: "invalid-routes" };
@@ -35,7 +36,7 @@ function createRouteAdvisor({
         messages: [
           {
             role: "system",
-            content: "You compare already-computed walking route candidates for a safety app. Select only a candidate by its zero-based index. Prefer fewer reported hazards, then fewer blocked ramps for step-free preference, then more nearby havens; consider travel time as a trade-off. Reports are incomplete and do not prove a road is safe or unsafe. Never claim a route is safe. Return only a JSON object with routeIndex (integer) and reason (one short sentence, at most 160 characters)."
+            content: "You compare already-computed walking route candidates for a safety app. Select only a candidate by its zero-based index. If hazards are reported on the original route and a hazardDetour candidate is available, prefer the detour. Otherwise prefer fewer reported hazards, then fewer blocked ramps for step-free preference, then more nearby havens; consider travel time as a trade-off. Reports are incomplete and do not prove a road is safe or unsafe. Never claim a route is safe. Return only a JSON object with routeIndex (integer) and reason (one short sentence, at most 160 characters)."
           },
           { role: "user", content: JSON.stringify({ preference, routes: candidates }) }
         ]

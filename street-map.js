@@ -64,6 +64,7 @@ const streetMap = (() => {
     let adviceRequest;
     let aiAdvice = null;
     let aiRouteIndex = null;
+    let detourNotice = "";
     let lastSearchAt = 0;
     let locateVersion = 0;
     const inputs = {};
@@ -116,7 +117,7 @@ const streetMap = (() => {
           <div id="pin-form"></div>
           <p id="community-status" class="status" role="status"></p>
         </section>
-        <p class="map-privacy">Search text is sent to the map provider while you search; route points are sent when you request directions.</p>
+        <p class="map-privacy">Search text is sent to the map provider while you search; route points and nearby hazard locations may be sent when you request directions.</p>
         <p class="map-footnote"><a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Walking data</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></p>
         </div>
       </aside>
@@ -156,6 +157,7 @@ const streetMap = (() => {
       adviceVersion++;
       aiAdvice = null;
       aiRouteIndex = null;
+      detourNotice = "";
       walkingButton.disabled = false;
       routes = [];
       selected = 0;
@@ -298,17 +300,21 @@ const streetMap = (() => {
         }
       }
       const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
-      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${advice}
+      const detour = detourNotice ? `<p class="ai-route-advice" role="status">${escapeHtml(detourNotice)}</p>` : "";
+      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
           const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
             `${stats.hazards ? `${stats.hazards} active hazard${stats.hazards === 1 ? "" : "s"} reported` : "No active hazards reported"} · ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
             communityError ? "Community reports are unavailable" : "Checking nearby community reports…";
           const badge = preference === "step-free" ? "FEWEST RAMP REPORTS" : preference === "night" ? "FEWEST REPORTS" : "BALANCED";
-          const badgeText = aiRouteIndex === i ? "AI SUGGESTED" : aiRouteIndex === null && i === 0 ? badge : "";
+          const badges = [
+            route.detour ? "HAZARD DETOUR" : "",
+            aiRouteIndex === i ? "AI SUGGESTED" : aiRouteIndex === null && i === 0 ? badge : ""
+          ].filter(Boolean);
           return `<button type="button" class="walking-card" data-route="${i}" aria-pressed="${selected === i}">
             <span class="route-card-top"><strong>${stats ? stats.score : "—"}</strong><span>${distance(route.metres)} · ${route.minutes} min</span></span>
-            <span>${metric}</span>${badgeText ? `<b class="route-badge">${badgeText}</b>` : ""}
+            <span>${metric}</span>${badges.map(label => `<b class="route-badge">${label}</b>`).join("")}
           </button>`;
         }).join("")}</div>
         <p class="muted">Route signals use recent community reports and listed havens only. They can be incomplete and are not a safety guarantee.${preference === "step-free" ? " Step-free access data is limited to community-reported blocked ramps." : ""}</p>
@@ -353,7 +359,8 @@ const streetMap = (() => {
               minutes: route.minutes,
               hazards: route.insights.hazards,
               blockedRamps: route.insights.blockedRamps,
-              havens: route.insights.havens
+              havens: route.insights.havens,
+              hazardDetour: route.detour === true
             }))
           },
           signal: controller.signal
@@ -534,9 +541,23 @@ const streetMap = (() => {
       walkingButton.disabled = true;
       status.textContent = "Finding walking routes…";
       try {
-        const { routes: found } = await api("/api/map/walk", { method: "POST", body: endpoints, signal: controller.signal });
+        const routeLine = [position(endpoints.from), position(endpoints.to)];
+        const avoid = communityLoaded && !communityError ? (community.reports ?? [])
+          .filter(report => Number.isFinite(report.lat) && Number.isFinite(report.lon))
+          .map(report => ({ point: { lat: report.lat, lon: report.lon }, distance: metersFromRoute(report, routeLine) }))
+          .filter(report => report.distance <= 350)
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, 3).map(report => report.point) : [];
+        detourNotice = "";
+        status.textContent = avoid.length ? "Finding walking routes and trying mapped detours around nearby reports…" : "Finding walking routes…";
+        const { routes: found } = await api("/api/map/walk", { method: "POST", body: { ...endpoints, avoid }, signal: controller.signal });
         if (controller.signal.aborted) return;
         routes = found;
+        if (avoid.length) {
+          const count = found.filter(route => route.detour).length;
+          detourNotice = count ? `Added ${count} mapped detour${count === 1 ? "" : "s"} around nearby hazard reports.` :
+            "No mapped bypass was found around the nearby hazard reports. The route shown may still pass them; use your judgment.";
+        }
         rankRoutes();
         selected = 0;
         showRoutes();
