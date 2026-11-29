@@ -286,15 +286,15 @@ const streetMap = (() => {
       });
     }
 
-    function acceptCommunity(data) {
+    function acceptCommunity(data, { refreshRoutes = true, refreshAdvice = true } = {}) {
       community = data;
       communityLoaded = true;
       communityError = "";
-      if (routes.length) {
+      if (routes.length && refreshRoutes) {
         rankRoutes();
         selected = 0;
         showRoutes();
-        requestAiAdvice();
+        if (refreshAdvice) requestAiAdvice();
       }
     }
 
@@ -763,22 +763,23 @@ const streetMap = (() => {
     function loadVisibleCommunity() {
       clearTimeout(communityTimer);
       const version = ++communityVersion;
-      communityLoaded = false;
-      communityError = "";
-      if (routes.length) { rankRoutes(); showRoutes(); }
+      const hadCommunity = communityLoaded;
       communityTimer = setTimeout(async () => {
         try {
           const latest = await refreshCommunity(map.getBounds());
           if (version !== communityVersion || page.signal.aborted) return;
-          acceptCommunity(latest);
+          // Moving the map refreshes visible pins, but it must not rebuild route
+          // cards or re-run AI for the same route. The first load still hydrates
+          // route scores if the route request finished before community data.
+          acceptCommunity(latest, { refreshRoutes: !hadCommunity, refreshAdvice: !hadCommunity });
           communityStatus.textContent = latest.reportsTruncated || latest.havensTruncated ?
             "Showing the first 300 pins. Zoom in to see more in this area." : "";
           paintCommunity();
         } catch (error) {
           if (!page.signal.aborted && version === communityVersion) {
             communityError = error.message;
-            communityLoaded = true;
-            if (routes.length) { rankRoutes(); showRoutes(); }
+            communityLoaded = hadCommunity;
+            if (!hadCommunity && routes.length) { rankRoutes(); showRoutes(); }
             communityStatus.textContent = error.message;
           }
         }
