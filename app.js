@@ -3,6 +3,7 @@
 const main = document.querySelector("#main");
 const header = document.querySelector("#site-header");
 const escapeHtml = window.SafeStrideHtml.escapeHtml;
+const icon = window.SafeStrideUI.icon;
 const pages = { home: "Community safe walking routes", map: "Plan a walk", havens: "Safe Havens", about: "How SafeStride works", auth: "Sign in", walk: "Walk check-in" };
 let profile = null;
 let community = { reports: [], havens: [] };
@@ -45,12 +46,12 @@ function footer() {
 function nav(page, profile) {
   const current = id => id === page ? ' aria-current="page"' : "";
   header.innerHTML = `<div class="site-bar">
-    <a href="#home" class="brand"><span class="mark" aria-hidden="true">♧</span>SafeStride</a>
+    <a href="#home" class="brand"><span class="mark">${icon("route")}</span>SafeStride</a>
     <nav aria-label="Main navigation">${page === "home" ? "" : `
-      <a href="#map"${current("map")}>♧ &nbsp;Plan a walk</a>
-      <a href="#havens"${current("havens")}>♢ &nbsp;Safe Havens</a>
+      <a href="#map"${current("map")}>${icon("map")} Plan a walk</a>
+      <a href="#havens"${current("havens")}>${icon("haven")} Safe Havens</a>
       <a href="#walk"${current("walk")}>Check-in</a>`}</nav>
-    ${profile ? '<div class="account"><a class="text-link" href="#auth">Account</a> &nbsp; <button class="button" id="sign-out">Sign out</button></div>' : '<a class="button account" href="#auth">♙ &nbsp;Sign in</a>'}
+    ${profile ? '<div class="account"><a class="text-link" href="#auth">Account</a> &nbsp; <button class="button" id="sign-out">Sign out</button></div>' : `<a class="button account" href="#auth">${icon("people")} Sign in</a>`}
   </div>`;
   header.querySelector("#sign-out")?.addEventListener("click", async event => {
     const button = event.currentTarget;
@@ -81,19 +82,28 @@ function home() {
     <section class="home-hero">
       <div class="hero-grid">
         <div>
-          <p class="eyebrow">✦ &nbsp; A LITTLE MORE CONFIDENCE, EVERY DAY</p>
+          <p class="eyebrow">${icon("sun")} A LITTLE MORE CONFIDENCE, EVERY DAY</p>
           <h1>The way there <span>can feel better.</span></h1>
           <p class="lead">Choose a walking route with lighting, access and your neighbourhood in mind.</p>
           <div class="hero-actions"><a class="button" href="#map">Plan a walk <span aria-hidden="true">→</span></a><a class="text-link" href="#walk">Check in with a contact</a></div>
         </div>
         <div class="walk-card">
-          <div class="card-header"><div><small>YOUR WALK, YOUR WAY</small><strong>Choose what matters</strong></div><span class="mark" aria-hidden="true">♧</span></div>
-          <div class="features"><span><b aria-hidden="true">☼</b>Well-lit streets</span><span><b aria-hidden="true">♿</b>Step-free paths</span></div>
-          <canvas class="route-art" width="660" height="150" aria-hidden="true"></canvas>
+          <div class="card-header"><div><small>EXAMPLE WALK</small><strong>Choose a route with context</strong></div><span class="mark">${icon("route")}</span></div>
+          <div class="sample-route" aria-label="Sample walking route with a reported hazard and a nearby haven">
+            <svg class="route-art" viewBox="0 0 660 150" role="img" aria-labelledby="sample-route-title">
+              <title id="sample-route-title">A walking route with a nearby report and haven</title>
+              <path class="sample-street" d="M24 122 118 87 202 97 296 45 397 73 487 37 634 62"/>
+              <path class="sample-street" d="m74 149 72-93 112 27 87-65M241 150l83-83 91 12 89-62M407 150l79-80 102 4"/>
+              <path class="sample-route-line" d="M24 122 118 87 202 97 296 45 397 73 487 37 634 62"/>
+              <circle class="sample-start" cx="24" cy="122" r="9"/><circle class="sample-hazard" cx="397" cy="73" r="8"/><circle class="sample-haven" cx="634" cy="62" r="9"/>
+              <text x="24" y="108">A</text><text x="634" y="46">B</text>
+            </svg>
+            <div class="sample-route-summary"><span>Example route</span><strong>Mapped walking path</strong><p>Compare route time, reports and nearby havens.</p></div>
+          </div>
         </div>
       </div>
     </section>
-    <div class="benefits"><span>◉ &nbsp; Real community reports</span><span>♿ &nbsp; Step-free choices</span><span>☾ &nbsp; Night safety</span></div>
+    <div class="benefits"><span>${icon("people")} Real community reports</span><span>${icon("accessibility")} Step-free choices</span><span>${icon("moon")} Night safety</span></div>
     <section class="home-details">
       <p class="eyebrow">A SAFER WALK STARTS HERE</p>
       <h2>Look out for one another.</h2>
@@ -105,23 +115,6 @@ function home() {
       </section>
     </section>${footer()}`;
 
-  const ctx = main.querySelector("canvas").getContext("2d");
-  ctx.beginPath();
-  ctx.moveTo(24, 120);
-  ctx.bezierCurveTo(91, 124, 163, 59, 221, 65);
-  ctx.bezierCurveTo(302, 61, 355, 121, 443, 104);
-  ctx.bezierCurveTo(499, 93, 574, 61, 633, 69);
-  ctx.strokeStyle = "#afc4b8";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([3, 8]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  for (const [x, y, colour] of [[24, 120, "#2c624b"], [221, 65, "#396579"], [443, 104, "#a0584b"], [633, 69, "#2c624b"]]) {
-    ctx.beginPath();
-    ctx.arc(x, y, 6, 0, Math.PI * 2);
-    ctx.fillStyle = colour;
-    ctx.fill();
-  }
 }
 
 function about() {
@@ -259,36 +252,98 @@ function forgotPassword() {
 }
 
 function havens(profile) {
+  let active = true;
   const entries = community.havens;
-  main.innerHTML = `<div class="content split">
-    <section><h1>Safe Havens</h1><p class="muted">A helping hand along the way — pharmacies, shops and security desks where you can find support.</p>
-      <div class="list">${entries.length ? entries.map(haven => `
-        <article class="entry"><h3>${escapeHtml(haven.name)}</h3><p class="muted">${escapeHtml(haven.type)}${haven.landmark ? " · Near " + escapeHtml(haven.landmark) : ""} · ${haven.source === "research-2026-11" ? "Online listing" : "Community listed"}</p>
-        ${haven.description ? `<p>${escapeHtml(haven.description)}</p>` : ""}${haven.address ? `<p>${escapeHtml(haven.address)}</p>` : ""}${haven.hours ? `<p>Hours: ${escapeHtml(haven.hours)}</p>` : ""}
-        ${haven.phone ? `<p><a class="text-link" href="tel:${escapeHtml(haven.phone).replaceAll(" ", "")}">Call ${escapeHtml(haven.phone)}</a></p>` : ""}
-        <button class="button secondary" type="button" data-haven="${haven.id}">Walk here →</button></article>`).join("") :
-        `<p class="muted">${communityError || "No Safe Havens registered yet in this community."}</p>`}</div>
-    </section>
-    <aside><h2>Register a haven</h2>
-    ${profile ? '<p class="muted">Pin a pharmacy, shop or staffed desk on the map.</p><button class="button" id="pin-haven">Pin a haven →</button>' :
-      '<p class="muted"><a class="text-link" href="#auth" data-return="havens">Sign in</a> to register your shop or desk.</p>'}
-    </aside>
-  </div>`;
-  main.querySelector("#pin-haven")?.addEventListener("click", () => {
-    streetMap.pickHaven();
-    location.hash = "map";
-  });
-  main.querySelectorAll("[data-haven]").forEach(button => button.addEventListener("click", () => {
-    const haven = entries.find(entry => entry.id === Number(button.dataset.haven));
-    streetMap.setDestination(haven);
-    location.hash = "map";
-  }));
+  let filter = "all";
+  let nearMe = false;
+  let origin = null;
+  let listStatus = "";
+  const haversine = (a, b) => {
+    const rad = value => value * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  };
+  const iconFor = type => icon(type === "Pharmacy" ? "medical" : type === "Security desk" ? "shield" : type === "Shop" ? "shop" : "haven");
+  function visibleEntries() {
+    let results = entries.filter(haven => {
+      if (filter === "24/7") return /24\s*\/\s*7|24\s*hours|open\s*24/i.test(haven.hours ?? "");
+      return filter === "all" || haven.type === filter;
+    });
+    if (nearMe && origin) results = [...results].sort((a, b) => haversine(origin, a) - haversine(origin, b));
+    return results;
+  }
+  function draw() {
+    const shown = visibleEntries();
+    main.innerHTML = `<div class="content split haven-page">
+      <section class="haven-listing">
+        <h1>Safe Havens</h1><p class="muted">Nearby places that may offer help, such as pharmacies, shops and staffed desks.</p>
+        <div class="haven-toolbar">
+          <div class="filter-chips" role="group" aria-label="Filter Safe Havens">
+            ${[["all", "All"], ["24/7", "24/7"], ["Pharmacy", "Pharmacy"], ["Security desk", "Security desk"]].map(([value, label]) => `<button type="button" class="filter-chip" data-haven-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join("")}
+          </div>
+          <button type="button" id="sort-nearest" class="plain-control haven-sort" aria-pressed="${nearMe}">${icon("pin")}${nearMe ? "Nearest first" : "Sort by distance"}</button>
+        </div>
+        <p class="haven-status" role="status">${escapeHtml(listStatus || (nearMe ? "Sorted by distance from your location." : ""))}</p>
+        <div class="list haven-cards">${shown.length ? shown.map(haven => {
+          const phone = String(haven.phone ?? "");
+          const dial = phone.replace(/[^+\d]/g, "");
+          const listing = haven.source === "research-2026-11" ? "Online listing" : "Community listed";
+          const range = nearMe && origin && Number.isFinite(haven.lat) && Number.isFinite(haven.lon) ? `<span class="haven-distance">${distance(haversine(origin, haven))} away</span>` : "";
+          return `<article class="entry haven-card">
+            <span class="haven-icon">${iconFor(haven.type)}</span>
+            <div class="haven-card-content"><div class="haven-card-heading"><h2>${escapeHtml(haven.name)}</h2><span class="source-badge ${listing === "Online listing" ? "online" : "community"}">${listing}</span></div>
+              <p class="haven-type">${escapeHtml(haven.type)}${haven.landmark ? ` · Near ${escapeHtml(haven.landmark)}` : ""} ${range}</p>
+              ${haven.description ? `<p>${escapeHtml(haven.description)}</p>` : ""}${haven.address ? `<p>${escapeHtml(haven.address)}</p>` : ""}${haven.hours ? `<p class="haven-hours">Hours: ${escapeHtml(haven.hours)}</p>` : ""}
+              <div class="haven-actions">${dial ? `<a class="button secondary call-button" href="tel:${escapeHtml(dial)}">${icon("phone")}Call</a>` : ""}<button class="button" type="button" data-haven="${haven.id}">Walk here</button></div>
+            </div>
+          </article>`;
+        }).join("") : `<p class="haven-empty">${communityError ? escapeHtml(communityError) : entries.length ? "No Safe Havens match this filter." : "No Safe Havens are listed here yet."}</p>`}</div>
+      </section>
+      <aside class="haven-aside">
+        ${profile ? `<section class="haven-aside-card"><h2>Register a haven</h2><p class="muted">Help neighbours find a pharmacy, shop or staffed desk. Check details before relying on a listing.</p><button class="button" id="pin-haven">${icon("haven")}Pin a Safe Haven</button></section>` :
+          `<section class="haven-aside-card haven-explainer"><span class="haven-aside-icon">${icon("shield")}</span><h2>How Safe Havens work</h2><p class="muted">These are nearby places that may offer support. Listings come from online sources or the community; hours and services can change, so call ahead when possible.</p><a class="button secondary" href="#auth" data-return="havens">Sign in to add a place</a></section>`}
+      </aside>
+    </div>`;
+  }
+  draw();
+  main.onclick = event => {
+    const chip = event.target.closest("[data-haven-filter]");
+    if (chip) { filter = chip.dataset.havenFilter; listStatus = ""; draw(); return; }
+    const sort = event.target.closest("#sort-nearest");
+    if (sort) {
+      if (nearMe) { nearMe = false; origin = null; listStatus = ""; draw(); return; }
+      if (!navigator.geolocation) { listStatus = "Location is unavailable in this browser."; draw(); return; }
+      sort.disabled = true;
+      sort.textContent = "Finding your location…";
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        if (!active) return;
+        origin = { lat: coords.latitude, lon: coords.longitude };
+        nearMe = true;
+        listStatus = "Sorted by distance from your location.";
+        draw();
+      }, () => {
+        if (!active) return;
+        listStatus = "Couldn’t get your location. Allow location access, then try again.";
+        draw();
+      }, { timeout: 8000 });
+      return;
+    }
+    if (event.target.closest("#pin-haven")) { streetMap.pickHaven(); location.hash = "map"; return; }
+    const walk = event.target.closest("[data-haven]");
+    if (walk) {
+      const haven = visibleEntries().find(entry => entry.id === Number(walk.dataset.haven));
+      if (haven) { streetMap.setDestination(haven); location.hash = "map"; }
+    }
+  };
+  return () => { active = false; main.onclick = null; };
 }
 
 async function render(moveFocus = false) {
   const currentNavigation = ++navigation;
   leavePage?.();
   leavePage = null;
+  main.onclick = null;
   const hash = location.hash.slice(1);
   const contact = hash.startsWith("check-in/");
   const page = contact ? "walk" : Object.hasOwn(pages, hash) ? hash : "home";
@@ -319,7 +374,7 @@ async function render(moveFocus = false) {
     } else if (page === "map") {
       leavePage = streetMap.mount(main, { api, profile, community, communityError, refreshCommunity });
     } else {
-      ({ home, about, havens, auth })[page](profile);
+      leavePage = ({ home, about, havens, auth })[page](profile);
     }
   }
   if (moveFocus) {

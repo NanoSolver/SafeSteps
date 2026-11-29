@@ -10,6 +10,7 @@ const streetMap = (() => {
   let loadingLeaflet;
   const position = point => [point.lat, point.lon];
   const { formatCoordinates: coordinates, formatDistance: distance } = window.SafeStrideUI;
+  const icon = window.SafeStrideUI.icon;
   const escapeHtml = window.SafeStrideHtml.escapeHtml;
   const labels = { from: "Starting point", to: "Destination", report: "Hazard location", haven: "Haven location" };
 
@@ -78,9 +79,10 @@ const streetMap = (() => {
         <div id="map-loading" class="map-feedback" role="status">Loading street map…</div>
         <div id="pin-instruction" class="map-instruction" hidden><span></span><button type="button" class="plain-control" id="cancel-pin">Cancel</button></div>
       </div>
-      <aside class="directions">
+      <aside class="directions${window.matchMedia("(max-width: 760px)").matches ? " is-collapsed" : ""}">
+        <button type="button" class="sheet-toggle" id="sheet-toggle" aria-expanded="false" aria-controls="route-panel"><span class="sheet-grabber" aria-hidden="true"></span><span id="sheet-toggle-label">Expand route controls</span>${icon("expand")}</button>
         <div class="location-panel">
-        <div class="directions-head"><span class="walk-icon" aria-hidden="true">↗</span><div><h1>Plan a walk</h1><p>Walking directions</p></div></div>
+        <div class="directions-head"><span class="walk-icon">${icon("route")}</span><div><h1>Plan a walk</h1><p>Walking directions</p></div></div>
         <div class="map-form">
           ${["from", "to"].map((key, i) => `<form class="address-row" data-address="${key}">
             <label class="address-label" for="address-${key}">${key === "from" ? "FROM" : "TO"}</label>
@@ -88,42 +90,59 @@ const streetMap = (() => {
             <input id="address-${key}" name="query" placeholder="${key === "from" ? "My location" : "Where are you walking to?"}" maxlength="160" autocomplete="off" aria-controls="search-results" aria-expanded="false">
             <button class="plain-control search-control" type="submit" aria-label="Search for ${labels[key].toLowerCase()}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button></div>
           </form>`).join("")}
-          <div class="map-actions">
-            <button type="button" class="plain-control quick-action" id="locate"><span aria-hidden="true">◎</span> My location</button>
-            <button type="button" class="plain-control quick-action" id="nearest-haven"><span aria-hidden="true">♢</span> Nearest haven</button>
-            <button type="button" class="plain-control quick-action" id="swap" aria-label="Swap start and destination"><span aria-hidden="true">⇅</span> Swap</button>
-          </div>
           <div id="search-results"></div>
         </div>
+        <div class="map-actions location-actions">
+          <button type="button" class="plain-control quick-action" id="locate">${icon("pin")} My location</button>
+          <button type="button" class="plain-control quick-action" id="nearest-haven">${icon("haven")} Nearest haven</button>
+          <button type="button" class="plain-control quick-action" id="swap" aria-label="Swap start and destination">⇅ Swap</button>
         </div>
-        <div class="route-panel">
+        <button type="button" class="button directions-button" id="find-walk">${icon("route")}Find a route</button>
+        <p id="map-status" class="status" role="status"></p>
+        <p class="sheet-summary" id="sheet-summary"></p>
+        </div>
+        <div class="route-panel" id="route-panel">
           <div class="route-preferences" role="group" aria-label="Route preference">
-            <button type="button" data-preference="balanced" aria-pressed="false"><span aria-hidden="true">♧</span>Balanced</button>
-            <button type="button" data-preference="night" aria-pressed="true"><span aria-hidden="true">☾</span>Night safety</button>
-            <button type="button" data-preference="step-free" aria-pressed="false"><span aria-hidden="true">♿</span>Step-free</button>
+            <button type="button" data-preference="balanced" aria-pressed="false">${icon("walking")}<span>Balanced</span></button>
+            <button type="button" data-preference="night" aria-pressed="true">${icon("moon")}<span>Night safety</span></button>
+            <button type="button" data-preference="step-free" aria-pressed="false">${icon("accessibility")}<span>Step-free</span></button>
           </div>
-          <button type="button" class="button directions-button" id="find-walk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14"></path><path d="m21 3-7 18-4-7-7-4 18-7Z"></path></svg>Find safest route</button>
-          <p id="map-status" class="status" role="status"></p>
-        <div id="walking-results" class="walking-results" aria-live="polite"></div>
-        <section class="map-community">
-          <h2>Report a hazard</h2>
+          <div id="walking-results" class="walking-results" aria-live="polite"></div>
+        <section class="map-layers" aria-labelledby="map-layers-title">
+          <h2 id="map-layers-title">Map layers</h2>
           <div class="map-actions">
             <label class="map-toggle"><input type="checkbox" id="show-reports" checked>Hazards</label>
             <label class="map-toggle"><input type="checkbox" id="show-havens" checked>Community havens</label>
           </div>
-          ${profile ? `<div class="map-actions"><button type="button" class="plain-control" data-pin="report" aria-pressed="false">Report a hazard</button>
-            <button type="button" class="plain-control" data-pin="haven" aria-pressed="false">Pin a haven</button></div>` :
-            '<p class="muted"><a class="text-link" href="#auth" data-return="map">Sign in</a> to add a report or a haven.</p>'}
+        </section>
+        <section class="report-card" aria-labelledby="report-card-title">
+          <h2 id="report-card-title">Report a hazard</h2>
+          <p class="muted">Mark a street issue so it can be considered when someone plans a walk.</p>
+          ${profile ? `<div class="map-actions"><button type="button" class="plain-control" data-pin="report" aria-pressed="false">${icon("warning")}Report at pin</button>
+            <button type="button" class="plain-control" data-pin="haven" aria-pressed="false">${icon("haven")}Add a Safe Haven</button></div>` :
+            '<p><a class="text-link" href="#auth" data-return="map">Sign in</a> to report a hazard or add a Safe Haven.</p>'}
           <div id="pin-form"></div>
           <p id="community-status" class="status" role="status"></p>
         </section>
-        <p class="map-privacy">Search text is sent to the map provider while you search; route points and nearby hazard locations may be sent when you request directions.</p>
+        <details class="map-privacy"><summary>${icon("info")}Privacy and map data</summary><p>Search text is sent to the map provider while you search. Route points and nearby hazard locations may be sent to the routing provider when you request directions.</p></details>
         <p class="map-footnote"><a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Walking data</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></p>
         </div>
       </aside>
     </section>`;
 
     const get = selector => root.querySelector(selector);
+    const directions = get(".directions");
+    const sheetToggle = get("#sheet-toggle");
+    const sheetSummary = get("#sheet-summary");
+    function setSheetExpanded(expanded) {
+      directions.classList.toggle("is-collapsed", !expanded);
+      sheetToggle.setAttribute("aria-expanded", String(expanded));
+      const label = expanded ? "Collapse route controls" : routes.length ? "Change route" : "Expand route controls";
+      sheetToggle.setAttribute("aria-label", label);
+      get("#sheet-toggle-label").textContent = label;
+    }
+    setSheetExpanded(!directions.classList.contains("is-collapsed"));
+    sheetToggle.addEventListener("click", () => setSheetExpanded(directions.classList.contains("is-collapsed")));
     const status = get("#map-status");
     const searchResults = get("#search-results");
     const walkingResults = get("#walking-results");
@@ -288,6 +307,11 @@ const streetMap = (() => {
     }
 
     function showRoutes() {
+      directions.classList.toggle("has-routes", routes.length > 0);
+      const currentRoute = routes[selected];
+      sheetSummary.textContent = currentRoute ? `Route ${selected + 1} · ${distance(currentRoute.metres)} · ${currentRoute.minutes} min` : "";
+      if (!directions.classList.contains("is-collapsed")) setSheetExpanded(true);
+      else setSheetExpanded(false);
       if (lines) {
         lines.clearLayers();
         routes.forEach((route, i) => {
@@ -563,6 +587,7 @@ const streetMap = (() => {
         showRoutes();
         fitRoute();
         status.textContent = "";
+        if (window.matchMedia("(max-width: 760px)").matches) setSheetExpanded(false);
         if (communityLoaded && !communityError) requestAiAdvice();
       } catch (error) {
         if (!controller.signal.aborted) status.textContent = error.message;
