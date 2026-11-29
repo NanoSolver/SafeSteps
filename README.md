@@ -4,6 +4,16 @@ SafeStride is a college prototype for planning local walks and checking in with 
 
 ![SafeStride feature overview: walking routes, community pins, and a trusted-contact check-in](docs/safestride-overview.svg)
 
+## Project layout
+
+```text
+client/    Browser app, styles, and map UI
+server/    Storage, routing, map services, and API helpers
+api/       Vercel serverless entry point
+tests/     Server and frontend utility tests
+docs/      Project overview artwork and documentation
+```
+
 ## Run it
 
 Use Node.js 24 LTS. From this folder, run:

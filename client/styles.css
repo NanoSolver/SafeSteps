@@ -305,3 +305,7 @@ button:disabled { cursor: default; opacity: .6; }
   .directions.is-collapsed .address-input-shell { min-height: 38px; }
   .directions.is-collapsed #find-walk { min-height: 40px; margin-top: 5px; }
 }
+
+/* Keep the map search glyph outlined and avoid a frame on the programmatic main landmark. */
+.search-control svg, .directions-button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+main:focus, main:focus-visible { outline: none; }

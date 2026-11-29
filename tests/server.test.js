@@ -6,10 +6,10 @@ const { mkdtempSync, unlinkSync, rmdirSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { Readable } = require("node:stream");
-const { createApp } = require("./server");
-const { createMapServices } = require("./map-services");
-const { sqlite, hosted, unavailable } = require("./storage");
-const { createHandler } = require("./api/backend");
+const { createApp } = require("../server");
+const { createMapServices } = require("../server/map-services");
+const { sqlite, hosted, unavailable } = require("../server/storage");
+const { createHandler } = require("../api/backend");
 
 function client(app, session = "") {
   return async (url, { method = "GET", data, token, origin, requestHeaders = {} } = {}) => {

@@ -1,7 +1,7 @@
 "use strict";
 
 const { createApp } = require("../server");
-const { hosted, unavailable } = require("../storage");
+const { hosted, unavailable } = require("../server/storage");
 
 function createHandler(store) {
   const app = createApp({ store, secureCookie: true });

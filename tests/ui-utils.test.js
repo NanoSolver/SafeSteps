@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { formatDistance, formatCoordinates } = require("./ui-utils");
+const { formatDistance, formatCoordinates } = require("../client/ui-utils");
 
 test("frontend route distances use metres below one kilometre and rounded kilometres above", () => {
   assert.equal(formatDistance(999), "999 m");

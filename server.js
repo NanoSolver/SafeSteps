@@ -5,13 +5,13 @@ const { randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { sqlite, StorageUnavailable } = require("./storage");
+const { sqlite, StorageUnavailable } = require("./server/storage");
 const { headers: publicHeaders } = require("./vercel.json");
-const { places } = require("./landmarks");
-const { createMapServices, coordinate, MapError } = require("./map-services");
-const { createRouteAdvisor } = require("./route-advisor");
-const { HttpError, hash, text, json, readJson } = require("./http-utils");
-const { createCommunityRoutes } = require("./community-routes");
+const { places } = require("./server/landmarks");
+const { createMapServices, coordinate, MapError } = require("./server/map-services");
+const { createRouteAdvisor } = require("./server/route-advisor");
+const { HttpError, hash, text, json, readJson } = require("./server/http-utils");
+const { createCommunityRoutes } = require("./server/community-routes");
 
 const derive = promisify(scrypt);
 const hour = 60 * 60 * 1000;
@@ -19,14 +19,14 @@ const sessionDuration = 7 * 24 * hour;
 const cookie = "safestride_session";
 const tokenPattern = /^[a-f0-9]{64}$/;
 const files = new Map([
-  ["/", ["index.html", "text/html"]],
-  ["/index.html", ["index.html", "text/html"]],
-  ["/styles.css", ["styles.css", "text/css"]],
-  ["/html-utils.js", ["html-utils.js", "text/javascript"]],
-  ["/ui-utils.js", ["ui-utils.js", "text/javascript"]],
-  ["/app.js", ["app.js", "text/javascript"]],
-  ["/street-map.js", ["street-map.js", "text/javascript"]],
-  ["/check-in.js", ["check-in.js", "text/javascript"]]
+  ["/", ["client/index.html", "text/html"]],
+  ["/index.html", ["client/index.html", "text/html"]],
+  ["/styles.css", ["client/styles.css", "text/css"]],
+  ["/html-utils.js", ["client/html-utils.js", "text/javascript"]],
+  ["/ui-utils.js", ["client/ui-utils.js", "text/javascript"]],
+  ["/app.js", ["client/app.js", "text/javascript"]],
+  ["/street-map.js", ["client/street-map.js", "text/javascript"]],
+  ["/check-in.js", ["client/check-in.js", "text/javascript"]]
 ]);
 function createApp({ database = ":memory:", store, now = Date.now, secureCookie = false, maps = createMapServices(), advisor = createRouteAdvisor() } = {}) {
   const db = store ?? sqlite(database);
