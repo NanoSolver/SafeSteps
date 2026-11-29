@@ -63,6 +63,8 @@ const streetMap = (() => {
     let locateVersion = 0;
     const inputs = {};
     const tools = {};
+    let preference = "night";
+    let communityLoaded = false;
 
     root.innerHTML = `<section class="walk-layout">
       <div class="map-stage">
@@ -71,28 +73,34 @@ const streetMap = (() => {
         <div id="pin-instruction" class="map-instruction" hidden><span></span><button type="button" class="plain-control" id="cancel-pin">Cancel</button></div>
       </div>
       <aside class="directions">
+        <div class="location-panel">
         <div class="directions-head"><span class="walk-icon" aria-hidden="true">↗</span><div><h1>Plan a walk</h1><p>Walking directions</p></div></div>
         <div class="map-form">
           ${["from", "to"].map((key, i) => `<form class="address-row" data-address="${key}">
-            <span class="waypoint-icon ${key}" aria-hidden="true">${i ? "B" : "A"}</span>
-            <label class="sr-only" for="address-${key}">${labels[key]}</label>
-            <input id="address-${key}" name="query" placeholder="${key === "from" ? "Choose starting point" : "Search for a destination"}" maxlength="160" autocomplete="off" aria-controls="search-results" aria-expanded="false">
-            <button class="plain-control search-control" type="submit" aria-label="Search for ${labels[key].toLowerCase()}">Search</button>
+            <label class="address-label" for="address-${key}">${key === "from" ? "FROM" : "TO"}</label>
+            <div class="address-input-shell"><span class="waypoint-icon ${key}" aria-hidden="true">${i ? "B" : "A"}</span>
+            <input id="address-${key}" name="query" placeholder="${key === "from" ? "My location" : "Where are you walking to?"}" maxlength="160" autocomplete="off" aria-controls="search-results" aria-expanded="false">
+            <button class="plain-control search-control" type="submit" aria-label="Search for ${labels[key].toLowerCase()}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button></div>
           </form>`).join("")}
           <div class="map-actions">
-            <button type="button" class="plain-control" id="locate">◎ My location</button>
-            <button type="button" class="plain-control" data-pin="from" aria-pressed="false">Pin start</button>
-            <button type="button" class="plain-control" data-pin="to" aria-pressed="false">Pin destination</button>
-            <button type="button" class="plain-control" id="swap" aria-label="Swap start and destination">⇅ Swap</button>
+            <button type="button" class="plain-control quick-action" id="locate"><span aria-hidden="true">◎</span> My location</button>
+            <button type="button" class="plain-control quick-action" id="nearest-haven"><span aria-hidden="true">♢</span> Nearest haven</button>
+            <button type="button" class="plain-control quick-action" id="swap" aria-label="Swap start and destination"><span aria-hidden="true">⇅</span> Swap</button>
           </div>
-          <p class="map-privacy">As you type, search text goes to our map provider for suggestions. Route points are sent when you request directions. You can also use a nearby public landmark.</p>
           <div id="search-results"></div>
-          <button type="button" class="button directions-button" id="find-walk">Find walking routes</button>
-          <p id="map-status" class="status" role="status"></p>
         </div>
+        </div>
+        <div class="route-panel">
+          <div class="route-preferences" role="group" aria-label="Route preference">
+            <button type="button" data-preference="balanced" aria-pressed="false"><span aria-hidden="true">♧</span>Balanced</button>
+            <button type="button" data-preference="night" aria-pressed="true"><span aria-hidden="true">☾</span>Night safety</button>
+            <button type="button" data-preference="step-free" aria-pressed="false"><span aria-hidden="true">♿</span>Step-free</button>
+          </div>
+          <button type="button" class="button directions-button" id="find-walk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14"></path><path d="m21 3-7 18-4-7-7-4 18-7Z"></path></svg>Find safest route</button>
+          <p id="map-status" class="status" role="status"></p>
         <div id="walking-results" class="walking-results" aria-live="polite"></div>
         <section class="map-community">
-          <h2>Along the way</h2>
+          <h2>Report a hazard</h2>
           <div class="map-actions">
             <label class="map-toggle"><input type="checkbox" id="show-reports" checked>Hazards</label>
             <label class="map-toggle"><input type="checkbox" id="show-havens" checked>Community havens</label>
@@ -103,7 +111,9 @@ const streetMap = (() => {
           <div id="pin-form"></div>
           <p id="community-status" class="status" role="status"></p>
         </section>
+        <p class="map-privacy">Search text is sent to the map provider while you search; route points are sent when you request directions.</p>
         <p class="map-footnote"><a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Walking data</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></p>
+        </div>
       </aside>
     </section>`;
 
@@ -112,6 +122,7 @@ const streetMap = (() => {
     const searchResults = get("#search-results");
     const walkingResults = get("#walking-results");
     const walkingButton = get("#find-walk");
+    const preferenceButtons = [...root.querySelectorAll("[data-preference]")];
     const mapLoading = get("#map-loading");
     const instruction = get("#pin-instruction");
     const communityStatus = get("#community-status");
@@ -180,6 +191,73 @@ const streetMap = (() => {
       });
     }
 
+    function metersBetween(a, b) {
+      const rad = value => value * Math.PI / 180;
+      const dLat = rad(b.lat - a.lat);
+      const dLon = rad(b.lon - a.lon);
+      const lat1 = rad(a.lat);
+      const lat2 = rad(b.lat);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+      return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+
+    function metersFromRoute(point, shape) {
+      const northScale = 110574;
+      const eastScale = 111320 * Math.cos(point.lat * Math.PI / 180);
+      let closest = Infinity;
+      for (let i = 1; i < shape.length; i++) {
+        const [latA, lonA] = shape[i - 1];
+        const [latB, lonB] = shape[i];
+        const ax = (lonA - point.lon) * eastScale;
+        const ay = (latA - point.lat) * northScale;
+        const bx = (lonB - point.lon) * eastScale;
+        const by = (latB - point.lat) * northScale;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const length = dx * dx + dy * dy;
+        const t = length ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length)) : 0;
+        closest = Math.min(closest, Math.hypot(ax + t * dx, ay + t * dy));
+      }
+      return closest;
+    }
+
+    function routeInsights(route) {
+      const alongRoute = (point, threshold) => metersFromRoute(point, route.shape) <= threshold;
+      const nearbyReports = (community.reports ?? []).filter(report =>
+        Number.isFinite(report.lat) && Number.isFinite(report.lon) && alongRoute(report, 70));
+      return {
+        hazards: nearbyReports.length,
+        blockedRamps: nearbyReports.filter(report => report.type === "Blocked ramp").length,
+        havens: (community.havens ?? []).filter(haven =>
+          Number.isFinite(haven.lat) && Number.isFinite(haven.lon) && alongRoute(haven, 250)).length,
+        score: Math.max(0, 100 - nearbyReports.length * 25)
+      };
+    }
+
+    function rankRoutes() {
+      routes = routes.map(route => ({ ...route, insights: communityLoaded && !communityError ? routeInsights(route) : null }));
+      routes.sort((a, b) => {
+        if (preference === "night" && a.insights && b.insights) {
+          return a.insights.hazards - b.insights.hazards || b.insights.havens - a.insights.havens || a.minutes - b.minutes;
+        }
+        if (preference === "step-free" && a.insights && b.insights) {
+          return a.insights.blockedRamps - b.insights.blockedRamps || a.minutes - b.minutes;
+        }
+        return a.minutes - b.minutes || a.metres - b.metres;
+      });
+    }
+
+    function acceptCommunity(data) {
+      community = data;
+      communityLoaded = true;
+      communityError = "";
+      if (routes.length) {
+        rankRoutes();
+        selected = 0;
+        showRoutes();
+      }
+    }
+
     function paintPins() {
       if (!map) return;
       pins.clearLayers();
@@ -208,13 +286,29 @@ const streetMap = (() => {
           L.polyline(routes[selected].shape, { color: "#368362", weight: 6, interactive: false }).addTo(lines);
         }
       }
-      walkingResults.innerHTML = routes.length ? `<h2>Walking routes</h2>
-        <div class="walking-cards">${routes.map((route, i) => `<button type="button" class="walking-card" data-route="${i}" aria-pressed="${selected === i}">
-          <span>${i === 0 ? "Fastest" : "Alternate " + i}</span><strong>${route.minutes} min</strong><span>${distance(route.metres)}</span>
-        </button>`).join("")}</div>
-        <p class="muted">Lighting and step-free access are unverified.</p>
+      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>
+        <div class="walking-cards">${routes.map((route, i) => {
+          const stats = route.insights;
+          const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
+            `${stats.hazards ? `${stats.hazards} active hazard${stats.hazards === 1 ? "" : "s"} reported` : "No active hazards reported"} · ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
+            communityError ? "Community reports are unavailable" : "Checking nearby community reports…";
+          const badge = preference === "step-free" ? "FEWEST RAMP REPORTS" : preference === "night" ? "FEWEST REPORTS" : "BALANCED";
+          return `<button type="button" class="walking-card" data-route="${i}" aria-pressed="${selected === i}">
+            <span class="route-card-top"><strong>${stats ? stats.score : "—"}</strong><span>${distance(route.metres)} · ${route.minutes} min</span></span>
+            <span>${metric}</span>${i === 0 ? `<b class="route-badge">${badge}</b>` : ""}
+          </button>`;
+        }).join("")}</div>
+        <p class="muted">Route signals use recent community reports and listed havens only. They can be incomplete and are not a safety guarantee.${preference === "step-free" ? " Step-free access data is limited to community-reported blocked ramps." : ""}</p>
         <a class="button secondary" href="#walk">Set up a check-in →</a>` : "";
     }
+
+    preferenceButtons.forEach(button => button.addEventListener("click", () => {
+      preference = button.dataset.preference;
+      preferenceButtons.forEach(option => option.setAttribute("aria-pressed", String(option === button)));
+      rankRoutes();
+      selected = 0;
+      showRoutes();
+    }));
 
     function selectRoute(index, focus = false) {
       if (!routes[index]) return;
@@ -367,6 +461,7 @@ const streetMap = (() => {
         const { routes: found } = await api("/api/map/walk", { method: "POST", body: endpoints, signal: controller.signal });
         if (controller.signal.aborted) return;
         routes = found;
+        rankRoutes();
         selected = 0;
         showRoutes();
         fitRoute();
@@ -397,6 +492,19 @@ const streetMap = (() => {
       }, () => {
         if (!page.signal.aborted && version === locateVersion) status.textContent = "Couldn’t get your location. Check permissions, search for your start or drop a pin.";
       }, { timeout: 8000 });
+    });
+
+    get("#nearest-haven").addEventListener("click", () => {
+      const origin = endpoints.from ?? (map ? { lat: map.getCenter().lat, lon: map.getCenter().lng } : { lat: centre[0], lon: centre[1] });
+      const nearest = (community.havens ?? []).filter(haven => Number.isFinite(haven.lat) && Number.isFinite(haven.lon))
+        .sort((a, b) => metersBetween(origin, a) - metersBetween(origin, b))[0];
+      if (!nearest) {
+        status.textContent = communityLoaded ? "No Safe Havens are listed in this map area yet." : "Loading nearby Safe Havens… try again in a moment.";
+        return;
+      }
+      const label = nearest.name || nearest.landmark || nearest.type || "Safe Haven";
+      setPoint("to", { ...nearest, label }, true);
+      status.textContent = `Destination set to ${label}.`;
     });
     get("#swap").addEventListener("click", () => {
       locateVersion++;
@@ -444,7 +552,7 @@ const streetMap = (() => {
           draft = null;
           showDraft();
           paintPins();
-          community = await refreshCommunity();
+          acceptCommunity(await refreshCommunity(map?.getBounds()));
           if (page.signal.aborted) return;
           paintCommunity();
           communityStatus.textContent = report ? "Hazard added to the map." : "Haven added to the map.";
@@ -487,7 +595,7 @@ const streetMap = (() => {
                 button.disabled = true;
                 try {
                   await api(`/api/${kind === "report" ? "reports" : "havens"}/${entry.id}`, { method: "DELETE", signal: page.signal });
-                  community = await refreshCommunity(map.getBounds());
+                  acceptCommunity(await refreshCommunity(map.getBounds()));
                   paintCommunity();
                   communityStatus.textContent = "Your listing was removed.";
                 } catch (error) {
@@ -503,7 +611,7 @@ const streetMap = (() => {
               button.disabled = true;
               try {
                 await api(`/api/reports/${entry.id}/confirm`, { method: "POST", signal: page.signal });
-                community = await refreshCommunity();
+                acceptCommunity(await refreshCommunity(map.getBounds()));
                 if (!page.signal.aborted) {
                   paintCommunity();
                   communityStatus.textContent = "Report confirmed.";
@@ -524,16 +632,24 @@ const streetMap = (() => {
     function loadVisibleCommunity() {
       clearTimeout(communityTimer);
       const version = ++communityVersion;
+      communityLoaded = false;
+      communityError = "";
+      if (routes.length) { rankRoutes(); showRoutes(); }
       communityTimer = setTimeout(async () => {
         try {
           const latest = await refreshCommunity(map.getBounds());
           if (version !== communityVersion || page.signal.aborted) return;
-          community = latest;
+          acceptCommunity(latest);
           communityStatus.textContent = latest.reportsTruncated || latest.havensTruncated ?
             "Showing the first 300 pins. Zoom in to see more in this area." : "";
           paintCommunity();
         } catch (error) {
-          if (!page.signal.aborted && version === communityVersion) communityStatus.textContent = error.message;
+          if (!page.signal.aborted && version === communityVersion) {
+            communityError = error.message;
+            communityLoaded = true;
+            if (routes.length) { rankRoutes(); showRoutes(); }
+            communityStatus.textContent = error.message;
+          }
         }
       }, 180);
     }
