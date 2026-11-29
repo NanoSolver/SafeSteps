@@ -83,13 +83,13 @@ function home() {
     <section class="home-hero">
       <div class="hero-grid">
         <div>
-          <p class="eyebrow">${icon("sun")} A LITTLE MORE CONFIDENCE, EVERY DAY</p>
-          <h1>The way there <span>can feel better.</span></h1>
+          <p class="eyebrow">${icon("sun")} A little more confidence, every day</p>
+          <h1>Plan a walk <span>with more context.</span></h1>
           <p class="lead">Choose a walking route with lighting, access and your neighbourhood in mind.</p>
           <div class="hero-actions"><a class="button" href="#map">Plan a walk <span aria-hidden="true">→</span></a><a class="text-link" href="#walk">Check in with a contact</a></div>
         </div>
         <div class="walk-card">
-          <div class="card-header"><div><small>EXAMPLE WALK</small><strong>Choose a route with context</strong></div><span class="mark">${icon("route")}</span></div>
+          <div class="card-header"><div><small>Example walk</small><strong>Choose a route with context</strong></div><span class="mark">${icon("route")}</span></div>
           <div class="sample-route" aria-label="Sample walking route with a reported hazard and a nearby haven">
             <svg class="route-art" viewBox="0 0 660 150" role="img" aria-labelledby="sample-route-title">
               <title id="sample-route-title">A walking route with a nearby report and haven</title>
@@ -106,7 +106,7 @@ function home() {
     </section>
     <div class="benefits"><span>${icon("people")} Real community reports</span><span>${icon("accessibility")} Step-free choices</span><span>${icon("moon")} Night safety</span></div>
     <section class="home-details">
-      <p class="eyebrow">A SAFER WALK STARTS HERE</p>
+      <p class="eyebrow">A safer walk starts here</p>
       <h2>Look out for one another.</h2>
       <p>Small neighbourhood updates can make a big difference to the way home feels.</p>
       <section>
@@ -285,7 +285,7 @@ function havens(profile) {
     const shown = visibleEntries();
     main.innerHTML = `<div class="content split haven-page">
       <section class="haven-listing">
-        <h1>Safe Havens</h1><p class="muted">Nearby places that may offer help, such as pharmacies, shops and staffed desks.</p>
+        <h1>Safe Havens</h1><p class="muted">Find pharmacies, shops and staffed desks nearby. Check current hours before relying on a listing.</p>
         <div class="haven-toolbar">
           <div class="filter-chips" role="group" aria-label="Filter Safe Havens">
             ${[["all", "All"], ["24/7", "24/7"], ["Pharmacy", "Pharmacy"], ["Security desk", "Security desk"]].map(([value, label]) => `<button type="button" class="filter-chip" data-haven-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join("")}
