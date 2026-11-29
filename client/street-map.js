@@ -63,6 +63,8 @@ const streetMap = (() => {
     let communityTimer;
     let roadSignalTimer;
     let roadSignalRequest;
+    let roadSignalPending;
+    let roadSignalBusy = false;
     let roadSignalVersion = 0;
     let communityVersion = 0;
     let adviceVersion = 0;
@@ -816,14 +818,16 @@ const streetMap = (() => {
 
     function loadRoadSignals() {
       clearTimeout(roadSignalTimer);
-      roadSignalRequest?.abort();
-      roadSignalRequest = null;
       const version = ++roadSignalVersion;
       if (!map || !get("#show-road-signals").checked) {
+        roadSignalPending = null;
+        roadSignalRequest?.abort();
         roadSignalStatus.textContent = "Layer hidden.";
         return;
       }
       if (map.getZoom() < 13) {
+        roadSignalPending = null;
+        roadSignalRequest?.abort();
         roadSignals.clearLayers();
         roadSignalStatus.textContent = "Zoom in to inspect mapped road conditions.";
         return;
@@ -833,29 +837,42 @@ const streetMap = (() => {
         south: bounds.getSouth(), west: bounds.getWest(),
         north: bounds.getNorth(), east: bounds.getEast()
       };
+      roadSignalPending = { version, area };
       roadSignalStatus.textContent = "Checking mapped road conditions…";
-      roadSignalTimer = setTimeout(async () => {
-        const controller = new AbortController();
-        roadSignalRequest = controller;
-        try {
-          const data = await api("/api/map/road-signals", { method: "POST", body: area, signal: controller.signal });
-          if (version !== roadSignalVersion || page.signal.aborted) return;
-          paintRoadSignals(data);
-          if (data.reason === "outside-pilot-area") {
-            roadSignalStatus.textContent = "Mapped road concerns are available in the Bengaluru pilot area.";
-          } else if (data.reason === "zoom-in") {
-            roadSignalStatus.textContent = "Zoom in to inspect a smaller area.";
-          } else if (data.roads.length) {
-            roadSignalStatus.textContent = `${data.roads.length} mapped road section${data.roads.length === 1 ? "" : "s"} shown · OpenStreetMap`;
-          } else {
-            roadSignalStatus.textContent = "No explicit lighting or sidewalk concern tags found here. This does not mean the roads are safe.";
-          }
-        } catch (error) {
-          if (!page.signal.aborted && version === roadSignalVersion && error.name !== "AbortError") {
-            roadSignalStatus.textContent = error.message;
-          }
+      if (!roadSignalBusy) roadSignalTimer = setTimeout(fetchRoadSignals, 800);
+    }
+
+    async function fetchRoadSignals() {
+      if (roadSignalBusy || !roadSignalPending || page.signal.aborted) return;
+      const pending = roadSignalPending;
+      roadSignalPending = null;
+      roadSignalBusy = true;
+      const controller = new AbortController();
+      roadSignalRequest = controller;
+      try {
+        const data = await api("/api/map/road-signals", { method: "POST", body: pending.area, signal: controller.signal });
+        if (pending.version !== roadSignalVersion || page.signal.aborted) return;
+        paintRoadSignals(data);
+        if (data.reason === "outside-pilot-area") {
+          roadSignalStatus.textContent = "Mapped road concerns are available in the Bengaluru pilot area.";
+        } else if (data.reason === "zoom-in") {
+          roadSignalStatus.textContent = "Zoom in to inspect a smaller area.";
+        } else if (data.roads.length) {
+          roadSignalStatus.textContent = `${data.roads.length} mapped road section${data.roads.length === 1 ? "" : "s"} shown · OpenStreetMap`;
+        } else {
+          roadSignalStatus.textContent = "No explicit lighting or sidewalk concern tags found here. This does not mean the roads are safe.";
         }
-      }, 350);
+      } catch (error) {
+        if (!page.signal.aborted && pending.version === roadSignalVersion && error.name !== "AbortError") {
+          roadSignalStatus.textContent = error.message;
+        }
+      } finally {
+        if (roadSignalRequest === controller) roadSignalRequest = null;
+        roadSignalBusy = false;
+        if (roadSignalPending && !page.signal.aborted && get("#show-road-signals").checked) {
+          roadSignalTimer = setTimeout(fetchRoadSignals, 800);
+        }
+      }
     }
 
     for (const [selector, layer] of [["#show-reports", () => reports], ["#show-havens", () => havens]]) {
@@ -872,6 +889,8 @@ const streetMap = (() => {
         loadRoadSignals();
       } else {
         clearTimeout(roadSignalTimer);
+        roadSignalVersion++;
+        roadSignalPending = null;
         roadSignalRequest?.abort();
         roadSignals?.clearLayers();
         roadSignals?.remove();
@@ -936,6 +955,7 @@ const streetMap = (() => {
       page.abort();
       clearTimeout(searchTimer);
       clearTimeout(roadSignalTimer);
+      roadSignalPending = null;
       routeRequest?.abort();
       searchRequest?.abort();
       roadSignalRequest?.abort();
