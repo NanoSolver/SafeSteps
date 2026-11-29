@@ -46,12 +46,15 @@ Signed-in users can pin hazards and havens anywhere and confirm someone else’s
 
 The map needs internet access. Leaflet displays attributed OpenStreetMap tiles. Search requests go to the Photon demo geocoder, and route coordinates go to the FOSSGIS pedestrian router. These public services are for light demo use and do not guarantee availability. Place suggestions appear after two characters and a short typing pause, with requests spaced at least 1.2 seconds apart in the browser. Search text is sent to the provider as you type. Arrow Down moves into suggestions, arrow keys move between them, Enter selects, and Escape dismisses. The server also limits each upstream service to about one request per second, allows at most two requests to wait, and times out upstream calls after 6.5 seconds. The upstream queue remains in memory per server instance; request limits share the connected database when available. Set `SAFESTRIDE_GEOCODER` or `SAFESTRIDE_ROUTER` to replace those endpoints with Photon- and OSRM-compatible services.
 
+When the router returns more than one candidate, SafeStride compares them using the visible recent hazard reports and nearby community havens. If `OPENROUTER_API_KEY` is configured, the server also asks OpenRouter's `openrouter/free` model to choose among those candidates and gives a short explanation. Only route preference, estimated minutes, and counts of hazards, blocked ramps, and havens are sent to OpenRouter; coordinates, account details, and report text are not. AI suggestions use community data and are not a safety guarantee. If the provider returns only one route, the AI feature explains that it cannot invent an alternate path.
+
 ## Deploy on Vercel
 
 1. In Turso, create a database and generate a write-capable database token. The app creates its tables on first use.
 2. In the Vercel project, add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` under **Settings → Environment Variables** for the environment being deployed. Keep the token in Vercel.
-3. Deploy from the repository root. `vercel.json` configures the build output and rewrites `/api/*` to a Node.js function. `package.json` pins Node.js 24.
-4. Verify the hosted home page, then create a demo account and open a check-in link in a separate browser session.
+3. Add `OPENROUTER_API_KEY` in Vercel **Settings → Environment Variables** to enable AI route comparison. Keep it server-side; do not add it to frontend code. The default model is `openrouter/free`; `OPENROUTER_MODEL` can optionally select a different model.
+4. Deploy from the repository root. `vercel.json` configures the build output and rewrites `/api/*` to a Node.js function. `package.json` pins Node.js 24.
+5. Verify the hosted home page, then create a demo account and open a check-in link in a separate browser session.
 
 The Vercel database starts empty. Local SQLite data remains in `.safestride/`. Deployments missing the database settings can serve the site and map routes. Storage endpoints return HTTP 503 until the database is connected.
 

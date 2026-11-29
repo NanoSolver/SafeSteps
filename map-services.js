@@ -76,7 +76,7 @@ function createMapServices({
     if (coords[0] === coords[1]) throw new MapError(400, "Choose two different points.");
     const url = new URL(coords.join(";"), router.endsWith("/") ? router : router + "/");
     url.search = new URLSearchParams({
-      alternatives: "true", overview: "full", geometries: "geojson", steps: "false",
+      alternatives: "3", overview: "full", geometries: "geojson", steps: "false",
       radiuses: "150;150", generate_hints: "false"
     });
     const data = await request(url, "route");

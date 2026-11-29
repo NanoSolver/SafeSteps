@@ -211,6 +211,7 @@ button:disabled { cursor: default; opacity: .6; }
 .walking-card .route-card-top > span { color: #a1ada6; font-size: .76rem; }
 .walking-card > span:nth-child(2) { color: #aab6ae; font-size: .77rem; }
 .route-badge { justify-self: start; padding: 4px 8px; border-radius: 5px; color: white; background: #356d86; font-size: .66rem; letter-spacing: .025em; }
+.ai-route-advice { padding: 10px 12px; border: 1px solid #397b5c; border-radius: 10px; background: #1a2a22; color: #e8eeea; font-size: .78rem; line-height: 1.5; }
 .street-marker span {
   width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid white;
   border-radius: 50% 50% 50% 5px; transform: rotate(-45deg); font: 800 .9rem "DM Sans", system-ui, sans-serif;

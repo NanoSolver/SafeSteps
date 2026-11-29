@@ -9,6 +9,7 @@ const { sqlite, StorageUnavailable } = require("./storage");
 const { headers: publicHeaders } = require("./vercel.json");
 const { places } = require("./landmarks");
 const { createMapServices, coordinate, MapError } = require("./map-services");
+const { createRouteAdvisor } = require("./route-advisor");
 const { HttpError, hash, text, json, readJson } = require("./http-utils");
 const { createCommunityRoutes } = require("./community-routes");
 
@@ -27,7 +28,7 @@ const files = new Map([
   ["/street-map.js", ["street-map.js", "text/javascript"]],
   ["/check-in.js", ["check-in.js", "text/javascript"]]
 ]);
-function createApp({ database = ":memory:", store, now = Date.now, secureCookie = false, maps = createMapServices() } = {}) {
+function createApp({ database = ":memory:", store, now = Date.now, secureCookie = false, maps = createMapServices(), advisor = createRouteAdvisor() } = {}) {
   const db = store ?? sqlite(database);
   const communityRoutes = createCommunityRoutes({ db, now, places, HttpError, json, text, readJson, hour });
   const attempts = new Map();
@@ -180,6 +181,11 @@ function createApp({ database = ":memory:", store, now = Date.now, secureCookie 
         await limit(mapAttempts, clientAddress(req), 30, 60 * 1000, "Too many map requests. Wait a minute and try again.");
         if (path === "/api/map/search") return json(res, 200, { results: await maps.search(await readJson(req)) });
         return json(res, 200, { routes: await maps.walking(await readJson(req)) });
+      }
+      if (post && path === "/api/map/advice") {
+        await limit(mapAttempts, clientAddress(req), 5, 60 * 1000, "Too many route comparisons. Wait a minute and try again.");
+        const result = await advisor(await readJson(req));
+        return json(res, 200, result);
       }
       const user = await account(req);
       if (await communityRoutes({ req, res, path, get, post, user })) return;

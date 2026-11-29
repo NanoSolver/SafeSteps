@@ -10,6 +10,7 @@ const streetMap = (() => {
   let loadingLeaflet;
   const position = point => [point.lat, point.lon];
   const { formatCoordinates: coordinates, formatDistance: distance } = window.SafeStrideUI;
+  const escapeHtml = window.SafeStrideHtml.escapeHtml;
   const labels = { from: "Starting point", to: "Destination", report: "Hazard location", haven: "Haven location" };
 
   function setDestination(point) {
@@ -59,6 +60,10 @@ const streetMap = (() => {
     let searchTimer;
     let communityTimer;
     let communityVersion = 0;
+    let adviceVersion = 0;
+    let adviceRequest;
+    let aiAdvice = null;
+    let aiRouteIndex = null;
     let lastSearchAt = 0;
     let locateVersion = 0;
     const inputs = {};
@@ -146,6 +151,11 @@ const streetMap = (() => {
     function clearRoute() {
       routeRequest?.abort();
       routeRequest = null;
+      adviceRequest?.abort();
+      adviceRequest = null;
+      adviceVersion++;
+      aiAdvice = null;
+      aiRouteIndex = null;
       walkingButton.disabled = false;
       routes = [];
       selected = 0;
@@ -255,6 +265,7 @@ const streetMap = (() => {
         rankRoutes();
         selected = 0;
         showRoutes();
+        requestAiAdvice();
       }
     }
 
@@ -286,16 +297,18 @@ const streetMap = (() => {
           L.polyline(routes[selected].shape, { color: "#368362", weight: 6, interactive: false }).addTo(lines);
         }
       }
-      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>
+      const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
+      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${advice}
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
           const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
             `${stats.hazards ? `${stats.hazards} active hazard${stats.hazards === 1 ? "" : "s"} reported` : "No active hazards reported"} · ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
             communityError ? "Community reports are unavailable" : "Checking nearby community reports…";
           const badge = preference === "step-free" ? "FEWEST RAMP REPORTS" : preference === "night" ? "FEWEST REPORTS" : "BALANCED";
+          const badgeText = aiRouteIndex === i ? "AI SUGGESTED" : aiRouteIndex === null && i === 0 ? badge : "";
           return `<button type="button" class="walking-card" data-route="${i}" aria-pressed="${selected === i}">
             <span class="route-card-top"><strong>${stats ? stats.score : "—"}</strong><span>${distance(route.metres)} · ${route.minutes} min</span></span>
-            <span>${metric}</span>${i === 0 ? `<b class="route-badge">${badge}</b>` : ""}
+            <span>${metric}</span>${badgeText ? `<b class="route-badge">${badgeText}</b>` : ""}
           </button>`;
         }).join("")}</div>
         <p class="muted">Route signals use recent community reports and listed havens only. They can be incomplete and are not a safety guarantee.${preference === "step-free" ? " Step-free access data is limited to community-reported blocked ramps." : ""}</p>
@@ -307,11 +320,74 @@ const streetMap = (() => {
       preferenceButtons.forEach(option => option.setAttribute("aria-pressed", String(option === button)));
       rankRoutes();
       selected = 0;
+      aiAdvice = null;
+      aiRouteIndex = null;
       showRoutes();
+      requestAiAdvice();
     }));
+
+    async function requestAiAdvice() {
+      adviceRequest?.abort();
+      const version = ++adviceVersion;
+      aiAdvice = null;
+      aiRouteIndex = null;
+      if (!routes.length || !communityLoaded || communityError) {
+        showRoutes();
+        return;
+      }
+      if (routes.length < 2) {
+        aiAdvice = "The map provider returned one route, so there is no alternate path for AI to compare.";
+        showRoutes();
+        return;
+      }
+      const controller = new AbortController();
+      adviceRequest = controller;
+      aiAdvice = "Comparing routes with AI…";
+      showRoutes();
+      try {
+        const result = await api("/api/map/advice", {
+          method: "POST",
+          body: {
+            preference,
+            routes: routes.slice(0, 3).map(route => ({
+              minutes: route.minutes,
+              hazards: route.insights.hazards,
+              blockedRamps: route.insights.blockedRamps,
+              havens: route.insights.havens
+            }))
+          },
+          signal: controller.signal
+        });
+        if (controller.signal.aborted || version !== adviceVersion) return;
+        if (!result.available) {
+          aiAdvice = result.reasonCode === "no-alternatives" ?
+            "The map provider returned one route, so there is no alternate path for AI to compare." :
+            "AI comparison is not configured on this deployment. Routes are ranked by recent community reports.";
+        } else {
+          const choice = routes[result.routeIndex];
+          if (!choice) throw new Error("Invalid route choice");
+          selected = result.routeIndex;
+          aiRouteIndex = result.routeIndex;
+          aiAdvice = `AI suggests Route ${result.routeIndex + 1}: ${result.reason} This is based on community reports, not a safety guarantee.`;
+        }
+        showRoutes();
+      } catch {
+        if (!controller.signal.aborted && version === adviceVersion) {
+          aiAdvice = "AI comparison is unavailable right now. Routes are ranked by recent community reports.";
+          showRoutes();
+        }
+      } finally {
+        if (adviceRequest === controller) adviceRequest = null;
+      }
+    }
 
     function selectRoute(index, focus = false) {
       if (!routes[index]) return;
+      adviceRequest?.abort();
+      adviceRequest = null;
+      adviceVersion++;
+      aiAdvice = null;
+      aiRouteIndex = null;
       selected = index;
       showRoutes();
       if (focus) get(`[data-route="${index}"]`)?.focus();
@@ -466,6 +542,7 @@ const streetMap = (() => {
         showRoutes();
         fitRoute();
         status.textContent = "";
+        if (communityLoaded && !communityError) requestAiAdvice();
       } catch (error) {
         if (!controller.signal.aborted) status.textContent = error.message;
       } finally {
