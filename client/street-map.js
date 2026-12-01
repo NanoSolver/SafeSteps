@@ -664,7 +664,9 @@ const streetMap = (() => {
         ["Security desk", "Pharmacy", "Shop", "Other"];
       form.innerHTML = `<h3>${report ? "Report this location" : "Register this haven"}</h3>
         <p class="muted">${coordinates(draft)}. This pin will be public.</p>
-        ${report ? "" : '<label>Place name<input name="name" maxlength="70" required></label>'}
+        ${report ? "" : `<label>Place name<input name="name" maxlength="70" required></label>
+        <label>Phone number (optional)<input name="phone" type="tel" maxlength="32" autocomplete="tel" inputmode="tel" placeholder="For example, +91 80 1234 5678"></label>
+        <label>Opening hours (optional)<input name="hours" maxlength="120" placeholder="For example, Open 24/7"></label>`}
         <label>Category<select name="type">${categories.map(category => `<option>${category}</option>`).join("")}</select></label>
         <button class="button" type="submit">${report ? "Post hazard report" : "Register haven"}</button>
         <button type="button" class="quiet-button">Cancel</button>`;

@@ -64,7 +64,7 @@ function createCommunityRoutes({ db, now, places, HttpError, json, text, readJso
     if (post && (path === "/api/reports" || path === "/api/havens")) {
       if (!user) throw new HttpError(401, "Sign in to continue.");
       const report = path === "/api/reports";
-      const { type, place, lat, lon, name: rawName } = await readJson(req);
+      const { type, place, lat, lon, name: rawName, phone: rawPhone, hours: rawHours } = await readJson(req);
       const legacy = typeof place === "string" && Object.hasOwn(places, place);
       const pinned = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 85.05112878 && Math.abs(lon) <= 180;
       if ((!pinned && !legacy) || !(report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"] : ["Security desk", "Pharmacy", "Shop", "Other"]).includes(type)) {
@@ -80,9 +80,11 @@ function createCommunityRoutes({ db, now, places, HttpError, json, text, readJso
       } else {
         const name = text(rawName, 70);
         if (!name) throw new HttpError(400, "Enter a haven name.");
-        inserted = await db.get(`INSERT INTO havens (account_id, name, type, place, lat, lon, created_at)
-          SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM havens WHERE account_id = ? AND created_at > ?) < 25
-          RETURNING id`, user.id, name, type, ...position, time, user.id, time - hour);
+        const phone = text(rawPhone, 32) || null;
+        const hours = text(rawHours, 120) || null;
+        inserted = await db.get(`INSERT INTO havens (account_id, name, type, place, lat, lon, phone, hours, created_at)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM havens WHERE account_id = ? AND created_at > ?) < 25
+          RETURNING id`, user.id, name, type, ...position, phone, hours, time, user.id, time - hour);
       }
       if (!inserted) throw new HttpError(429, "You’ve reached the submission limit. Try again later.");
       json(res, 201, {});
