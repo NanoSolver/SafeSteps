@@ -41,7 +41,7 @@ async function refreshCommunity(bounds) {
 }
 
 function footer() {
-  return '<footer class="footer">SafeStride · Made for everyday walks <span aria-hidden="true">·</span> <a class="text-link" href="#about">About the prototype</a></footer>';
+  return '<footer class="footer"><span>SafeStride</span><a class="text-link" href="#about">About the prototype</a></footer>';
 }
 
 function nav(page, profile) {
@@ -83,13 +83,11 @@ function home() {
     <section class="home-hero">
       <div class="hero-grid">
         <div>
-          <p class="eyebrow">${icon("sun")} A little more confidence, every day</p>
-          <h1>Plan a walk <span>with more context.</span></h1>
-          <p class="lead">Choose a walking route with lighting, access and your neighbourhood in mind.</p>
-          <div class="hero-actions"><a class="button" href="#map">Plan a walk <span aria-hidden="true">→</span></a><a class="text-link" href="#walk">Check in with a contact</a></div>
+          <h1>Plan your walk through the neighbourhood</h1>
+          <p class="lead">Compare walking directions, see reported street issues and find nearby places to ask for help.</p>
+          <div class="hero-actions"><a class="button" href="#map">Plan a walk</a><a class="text-link" href="#walk">Check in with a contact</a></div>
         </div>
         <div class="walk-card">
-          <div class="card-header"><div><small>Example walk</small><strong>Choose a route with context</strong></div><span class="mark">${icon("route")}</span></div>
           <div class="sample-route" aria-label="Sample walking route with a reported hazard and a nearby haven">
             <svg class="route-art" viewBox="0 0 660 150" role="img" aria-labelledby="sample-route-title">
               <title id="sample-route-title">A walking route with a nearby report and haven</title>
@@ -99,21 +97,18 @@ function home() {
               <circle class="sample-start" cx="24" cy="122" r="9"/><circle class="sample-hazard" cx="397" cy="73" r="8"/><circle class="sample-haven" cx="634" cy="62" r="9"/>
               <text x="24" y="108">A</text><text x="634" y="46">B</text>
             </svg>
-            <div class="sample-route-summary"><span>Example route</span><strong>Mapped walking path</strong><p>Compare route time, reports and nearby havens.</p></div>
+            <div class="sample-route-summary"><strong>Illustrative walking route</strong><p>A street report and a nearby haven along the way.</p></div>
           </div>
         </div>
       </div>
     </section>
-    <div class="benefits"><span>${icon("people")} Real community reports</span><span>${icon("accessibility")} Step-free choices</span><span>${icon("moon")} Night safety</span></div>
     <section class="home-details">
-      <p class="eyebrow">A safer walk starts here</p>
-      <h2>Look out for one another.</h2>
-      <p>Small neighbourhood updates can make a big difference to the way home feels.</p>
-      <section>
-        <a class="feature-card" href="#havens"><h3>A helping hand, nearby</h3><p>Find trusted local places to turn to whenever you need a moment of support.</p><strong>Explore Safe Havens →</strong></a>
-        <a class="feature-card" href="#map"><h3>Make the next walk better</h3><p>Share a broken light, blocked ramp or other change with your neighbours.</p><strong>Report a street issue →</strong></a>
-        <a class="feature-card" href="#about"><h3>Know what shapes a route</h3><p>Get to know the choices behind route scores and walking preferences.</p><strong>How SafeStride works →</strong></a>
-      </section>
+      <h2>Before you head out</h2>
+      <div class="home-links">
+        <div class="home-link"><h3><a href="#havens">Find a Safe Haven</a></h3><p>Look for a nearby pharmacy, shop or staffed desk. Check opening hours before you go.</p></div>
+        <div class="home-link"><h3><a href="#map">Report a street issue</a></h3><p>Let neighbours know about a broken light, blocked ramp or other change along the way.</p></div>
+        <div class="home-link"><h3><a href="#about">How SafeStride works</a></h3><p>Read about the map data, community reports and limitations of the prototype.</p></div>
+      </div>
     </section>${footer()}`;
 
 }
@@ -126,7 +121,7 @@ function about() {
     <section><h2>Neighbourhood support</h2><p>Sign in to register a haven or report an issue. People using the same SafeStride server can see these records. Community-listed havens are unverified.</p></section>
     <section><h2>Trusted-contact check-in</h2><p>A private link shows your display name, expected arrival time and check-in status. Share it with someone you trust and tap I’m home on arrival.</p></section>
     <section><h2>Map data</h2><p>Walking routes use OpenStreetMap data. Lighting and accessibility are unverified. Search terms and route points are sent to the map service providers when you request a search or route.</p></section>
-    <a class="button" href="#map">Plan a walk →</a>
+    <a class="button" href="#map">Plan a walk</a>
   </div>${footer()}`;
 }
 
@@ -301,7 +296,7 @@ function havens(profile) {
           return `<article class="entry haven-card">
             <span class="haven-icon">${iconFor(haven.type)}</span>
             <div class="haven-card-content"><div class="haven-card-heading"><h2>${escapeHtml(haven.name)}</h2><span class="source-badge ${listing === "Online listing" ? "online" : "community"}">${listing}</span></div>
-              <p class="haven-type">${escapeHtml(haven.type)}${haven.landmark ? ` · Near ${escapeHtml(haven.landmark)}` : ""} ${range}</p>
+              <p class="haven-type">${escapeHtml(haven.type)}${haven.landmark ? ` near ${escapeHtml(haven.landmark)}` : ""} ${range}</p>
               ${haven.description ? `<p>${escapeHtml(haven.description)}</p>` : ""}${haven.address ? `<p>${escapeHtml(haven.address)}</p>` : ""}${haven.hours ? `<p class="haven-hours">Hours: ${escapeHtml(haven.hours)}</p>` : ""}
               <div class="haven-actions">${dial ? `<a class="button secondary call-button" href="tel:${escapeHtml(dial)}">${icon("phone")}Call</a>` : ""}<button class="button" type="button" data-haven="${haven.id}">Walk here</button></div>
             </div>

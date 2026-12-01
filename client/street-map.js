@@ -134,7 +134,7 @@ const streetMap = (() => {
           <p id="community-status" class="status" role="status"></p>
         </section>
         <details class="map-privacy"><summary>${icon("info")}Privacy and map data</summary><p>Search text is sent to the map provider while you search. Route points and nearby hazard locations may be sent to the routing provider when you request directions. When this layer is on, the visible map bounds are sent to the OpenStreetMap Overpass service.</p></details>
-        <p class="map-footnote"><a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Walking data</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></p>
+        <p class="map-footnote"><a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Walking data</a><a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></p>
         </div>
       </aside>
     </section>`;
@@ -319,7 +319,7 @@ const streetMap = (() => {
     function showRoutes() {
       directions.classList.toggle("has-routes", routes.length > 0);
       const currentRoute = routes[selected];
-      sheetSummary.textContent = currentRoute ? `Route ${selected + 1} · ${distance(currentRoute.metres)} · ${currentRoute.minutes} min` : "";
+      sheetSummary.textContent = currentRoute ? `Route ${selected + 1}: ${distance(currentRoute.metres)}, ${currentRoute.minutes} min` : "";
       if (!directions.classList.contains("is-collapsed")) setSheetExpanded(true);
       else setSheetExpanded(false);
       if (lines) {
@@ -339,7 +339,7 @@ const streetMap = (() => {
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
           const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
-            `${stats.hazards ? `${stats.hazards} active hazard${stats.hazards === 1 ? "" : "s"} reported` : "No active hazards reported"} · ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
+            `${stats.hazards ? `${stats.hazards} active hazard${stats.hazards === 1 ? "" : "s"} reported` : "No active hazards reported"}; ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
             communityError ? "Community reports are unavailable" : "Checking nearby community reports…";
           const badge = preference === "step-free" ? "FEWEST RAMP REPORTS" : preference === "night" ? "FEWEST REPORTS" : "BALANCED";
           const badges = [
@@ -347,12 +347,12 @@ const streetMap = (() => {
             aiRouteIndex === i ? "AI SUGGESTED" : aiRouteIndex === null && i === 0 ? badge : ""
           ].filter(Boolean);
           return `<button type="button" class="walking-card" data-route="${i}" aria-pressed="${selected === i}">
-            <span class="route-card-top"><strong>${stats ? stats.score : "—"}</strong><span>${distance(route.metres)} · ${route.minutes} min</span></span>
+            <span class="route-card-top"><strong>${stats ? stats.score : "—"}</strong><span>${distance(route.metres)}, ${route.minutes} min</span></span>
             <span>${metric}</span>${badges.map(label => `<b class="route-badge">${label}</b>`).join("")}
           </button>`;
         }).join("")}</div>
         <p class="muted">Route signals use recent community reports and listed havens only. They can be incomplete and are not a safety guarantee.${preference === "step-free" ? " Step-free access data is limited to community-reported blocked ramps." : ""}</p>
-        <a class="button secondary" href="#walk">Set up a check-in →</a>` : "";
+        <a class="button secondary" href="#walk">Set up a check-in</a>` : "";
     }
 
     preferenceButtons.forEach(button => button.addEventListener("click", () => {
@@ -663,7 +663,7 @@ const streetMap = (() => {
       const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"] :
         ["Security desk", "Pharmacy", "Shop", "Other"];
       form.innerHTML = `<h3>${report ? "Report this location" : "Register this haven"}</h3>
-        <p class="muted">${coordinates(draft)} · This pin will be public.</p>
+        <p class="muted">${coordinates(draft)}. This pin will be public.</p>
         ${report ? "" : '<label>Place name<input name="name" maxlength="70" required></label>'}
         <label>Category<select name="type">${categories.map(category => `<option>${category}</option>`).join("")}</select></label>
         <button class="button" type="submit">${report ? "Post hazard report" : "Register haven"}</button>
@@ -714,8 +714,8 @@ const streetMap = (() => {
           name.textContent = title;
           const detail = document.createElement("p");
           detail.textContent = kind === "report" ?
-            `Reported ${new Date(entry.createdAt).toLocaleDateString()} · ${entry.confirmations} confirmations` :
-            `${entry.type} · Community listed`;
+            `Reported ${new Date(entry.createdAt).toLocaleDateString()}, ${entry.confirmations} confirmations` :
+            `${entry.type}, community listed`;
           popup.append(name, detail);
           if (entry.own || kind === "haven" || (profile && !entry.confirmed && !entry.own)) {
             const button = document.createElement("button");
@@ -802,7 +802,7 @@ const streetMap = (() => {
         const detail = document.createElement("p");
         detail.textContent = reasons.join(" ");
         const source = document.createElement("p");
-        source.textContent = `OpenStreetMap · ${road.roadType}`;
+        source.textContent = `OpenStreetMap: ${road.roadType}`;
         const sourceLink = document.createElement("a");
         sourceLink.href = `https://www.openstreetmap.org/way/${road.id}`;
         sourceLink.target = "_blank";
@@ -858,7 +858,7 @@ const streetMap = (() => {
         } else if (data.reason === "zoom-in") {
           roadSignalStatus.textContent = "Zoom in to inspect a smaller area.";
         } else if (data.roads.length) {
-          roadSignalStatus.textContent = `${data.roads.length} mapped road section${data.roads.length === 1 ? "" : "s"} shown · OpenStreetMap`;
+          roadSignalStatus.textContent = `${data.roads.length} mapped road section${data.roads.length === 1 ? "" : "s"} shown from OpenStreetMap`;
         } else {
           roadSignalStatus.textContent = "No explicit lighting or sidewalk concern tags found here. This does not mean the roads are safe.";
         }

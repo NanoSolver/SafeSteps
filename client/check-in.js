@@ -26,7 +26,7 @@ const checkIn = (() => {
 
   function owner(root, profile, { api, suggestedMinutes, escapeHtml }) {
     const controller = new AbortController();
-    root.innerHTML = `<section class="check-shell"><a class="text-link back" href="#map">← Plan a walk</a>
+    root.innerHTML = `<section class="check-shell"><a class="text-link back" href="#map">Back to the map</a>
       <h1>Trusted-contact check-in</h1>
       <p class="muted">Tell someone when you expect to arrive and check in when you get there.</p>
       ${profile ? `<div class="check-card" id="check-panel" aria-busy="true">Loading your walk…</div><p class="status check-message" role="status"></p>` :
@@ -172,7 +172,7 @@ const checkIn = (() => {
   function contact(root, token, { api }) {
     const controller = new AbortController();
     root.innerHTML = `<section class="check-shell">
-      <p class="eyebrow">SAFESTRIDE</p><h1>Walk check-in</h1>
+      <h1>Walk check-in</h1>
       <div class="check-card" aria-busy="true">
         <h2 id="walker"></h2><div id="contact-status" aria-live="polite">Loading check-in…</div>
         <p id="contact-connection" class="status" role="status"></p>
