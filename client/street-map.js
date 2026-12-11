@@ -270,7 +270,7 @@ const streetMap = (() => {
     function routeInsights(route) {
       const alongRoute = (point, threshold) => metersFromRoute(point, route.shape) <= threshold;
       const nearbyReports = (routeReports ?? community.reports ?? []).filter(report =>
-        Number.isFinite(report.lat) && Number.isFinite(report.lon) && alongRoute(report, 100));
+        Number.isFinite(report.lat) && Number.isFinite(report.lon) && alongRoute(report, 50));
       return {
         hazards: nearbyReports.length,
         blockedRamps: nearbyReports.filter(report => report.type === "Blocked ramp").length,
@@ -329,15 +329,15 @@ const streetMap = (() => {
       else setSheetExpanded(false);
       if (lines) {
         lines.clearLayers();
+        routes.forEach((route, i) => {
+          if (i === selected) return;
+          L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
+        });
         if (currentRoute?.detour && hazardComparison) {
           L.polyline(hazardComparison, {
             color: "#a34c22", opacity: .95, weight: 5, dashArray: "9 8", interactive: false
           }).addTo(lines);
         }
-        routes.forEach((route, i) => {
-          if (i === selected) return;
-          L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
-        });
         if (routes[selected]) {
           L.polyline(routes[selected].shape, { color: "white", weight: 10, interactive: false }).addTo(lines);
           L.polyline(routes[selected].shape, { color: "#368362", weight: 6, interactive: false }).addTo(lines);
@@ -345,12 +345,12 @@ const streetMap = (() => {
       }
       const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
       const detour = detourNotice ? `<p class="ai-route-advice" role="status">${escapeHtml(detourNotice)}</p>` : "";
-      const comparisonKey = currentRoute?.detour && hazardComparison ? `<p class="route-comparison-key"><span class="route-key-detour"></span>Suggested detour <span class="route-key-original"></span>Original path through reported hazards</p>` : "";
+      const comparisonKey = currentRoute?.detour && hazardComparison ? `<p class="route-comparison-key"><span class="route-key-detour"></span>Suggested detour <span class="route-key-original"></span>Original path crossing reports <span class="route-key-pin">!</span>User-reported hazard</p>` : "";
       walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}${comparisonKey}
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
           const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
-            `${stats.hazards ? `${stats.hazards} active hazard${stats.hazards === 1 ? "" : "s"} reported` : "No active hazards reported"}; ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
+            `${stats.hazards ? `${stats.hazards} reported hazard${stats.hazards === 1 ? "" : "s"} within 50 m` : "No reported hazards within 50 m"}; ${stats.havens} Safe Haven${stats.havens === 1 ? "" : "s"} nearby` :
             communityError ? "Community reports are unavailable" : "Checking nearby community reports…";
           const badge = preference === "step-free" ? "FEWEST RAMP REPORTS" : preference === "night" ? "FEWEST REPORTS" : "BALANCED";
           const badges = [
@@ -615,11 +615,11 @@ const streetMap = (() => {
             avoid = (corridor.reports ?? [])
               .filter(report => Number.isFinite(report.lat) && Number.isFinite(report.lon))
               .map(report => ({ point: { lat: report.lat, lon: report.lon }, distance: metersFromRoute(report, mainShape) }))
-              .filter(report => report.distance <= 100)
+            .filter(report => report.distance <= 50)
               .sort((a, b) => a.distance - b.distance)
               .slice(0, 3).map(report => report.point);
             if (avoid.length) {
-              status.textContent = "A reported hazard crosses this route. Looking for a mapped detour…";
+              status.textContent = "A reported hazard is within 50 m of this route. Looking for a mapped detour…";
               const rerouted = await requestRoutes(avoid);
               if (rerouted.routes.some(route => route.detour)) {
                 found = rerouted.routes;
@@ -637,7 +637,7 @@ const streetMap = (() => {
         routes = found;
         if (avoid.length) {
           const count = found.filter(route => route.detour).length;
-          detourNotice = count ? `Added ${count} mapped detour${count === 1 ? "" : "s"} around nearby hazard reports.` :
+          detourNotice = count ? `The original route passed within 50 m of ${avoid.length} reported hazard${avoid.length === 1 ? "" : "s"}. The selected detour avoids them; see the dashed original path on the map.` :
             "No mapped bypass was found around the nearby hazard reports. The route shown may still pass them; use your judgment.";
         }
         rankRoutes();
