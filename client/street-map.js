@@ -698,7 +698,7 @@ const streetMap = (() => {
       const form = document.createElement("form");
       form.className = "stack map-pin-form";
       const report = draft.type === "report";
-      const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Women's safety: harassment or unwanted attention", "Other hazard"] :
+      const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"] :
         ["Security desk", "Pharmacy", "Shop", "Other"];
       form.innerHTML = `<h3>${report ? "Report this location" : "Register this haven"}</h3>
         <p class="muted">${coordinates(draft)}. This pin will be public.</p>

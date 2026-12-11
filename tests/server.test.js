@@ -240,19 +240,6 @@ test("community owners can remove their own reports and havens", async () => {
   } finally { app.close(); }
 });
 
-test("community reports accept harassment and unwanted-attention concerns", async () => {
-  const app = createApp();
-  try {
-    const owner = client(app);
-    await owner("/api/register", post(credentials));
-    assert.equal((await owner("/api/reports", post({
-      type: "Women's safety: harassment or unwanted attention", lat: 12.97, lon: 77.60
-    }))).status, 201);
-    const community = await owner("/api/community");
-    assert.equal(community.body.reports[0].type, "Women's safety: harassment or unwanted attention");
-  } finally { app.close(); }
-});
-
 test("account deletion removes sessions, check-ins, reports, and havens atomically", async () => {
   const app = createApp();
   try {
