@@ -4,6 +4,12 @@ SafeStride is a college prototype for planning local walks and checking in with 
 
 ![SafeStride feature overview: walking routes, community pins, and a trusted-contact check-in](docs/safestride-overview.svg)
 
+
+
+https://github.com/user-attachments/assets/6a6c1825-4e86-45e6-8569-726bbbfcda66
+
+
+
 ## Project layout
 
 ```text
