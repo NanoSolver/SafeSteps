@@ -60,9 +60,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .route-art circle { stroke: white; stroke-width: 3; }
 .sample-start, .sample-haven { fill: var(--green); }
 .sample-hazard { fill: #a04d15; }
-.route-comparison-key { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 8px 0; color: var(--muted); font-size: .82rem; }
-.route-key-detour, .route-key-original { display: inline-block; width: 24px; height: 0; border-top: 4px solid #368362; }
-.route-key-original { margin-left: 8px; border-top: 3px dashed #a34c22; }
 .route-art text { fill: var(--ink); text-anchor: middle; dominant-baseline: middle; font: 600 18px "DM Sans", system-ui, sans-serif; }
 .sample-route { display: grid; gap: 24px; align-items: center; }
 .sample-route-summary { display: grid; gap: 4px; }
