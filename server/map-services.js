@@ -127,11 +127,11 @@ function createMapServices({
     return result;
   }
 
-  function routeUrl(points) {
+  function routeUrl(points, alternatives = 3) {
     const coords = points.map(point => `${point.lon.toFixed(6)},${point.lat.toFixed(6)}`);
     const url = new URL(coords.join(";"), router.endsWith("/") ? router : router + "/");
     url.search = new URLSearchParams({
-      alternatives: "3", overview: "full", geometries: "geojson", steps: "false",
+      alternatives: String(alternatives), overview: "full", geometries: "geojson", steps: "false",
       radiuses: points.map(() => "150").join(";"), generate_hints: "false"
     });
     return url;
@@ -179,7 +179,9 @@ function createMapServices({
       lat: point.lat + (y + ty * along + ny * across) / northScale,
       lon: point.lon + (x + tx * along + nx * across) / eastScale
     });
-    return [offset(-145, 0), offset(-70, 115), offset(70, 115), offset(145, 0)];
+    // Two shaping points give the router room to follow the street grid around
+    // the report. Extra points force long, boxy loops when several hazards are close.
+    return [offset(-70, 115), offset(70, 115)];
   }
 
   function routeChoices(data) {
@@ -223,7 +225,7 @@ function createMapServices({
       for (const side of [1, -1]) {
         try {
           const shaping = nearby.flatMap(({ point, projection }) => detourWaypoints(point, projection, side));
-          const detourResponse = await request(routeUrl([from, ...shaping, to]), "route", { timeoutMs: 2200 });
+          const detourResponse = await request(routeUrl([from, ...shaping, to], 1), "route", { timeoutMs: 2200 });
           for (const candidate of routeChoices(detourResponse)) {
             const avoidsReports = nearby.every(({ point }) => closestOnRoute(point, candidate.shape)?.distance >= 75);
             const signature = routeKey(candidate);
