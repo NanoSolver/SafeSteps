@@ -346,6 +346,32 @@ test("street map searches and routes accept geographic points beyond demo landma
   }
 });
 
+test("walking routes retain router alternatives and add hazard detours when mapped", async () => {
+  const from = { lat: 12.9, lon: 77.5 };
+  const to = { lat: 12.91, lon: 77.51 };
+  let calls = 0;
+  const maps = createMapServices({
+    router: "https://routes.example.test/routed-foot/route/v1/driving/",
+    fetcher: async url => {
+      calls++;
+      const waypoints = new URL(url).pathname.split("/").at(-1).split(";");
+      const coords = waypoints.map(value => value.split(",").map(Number));
+      const shape = coords.map(([lon, lat]) => [lon, lat]);
+      const alternative = calls === 1 ? [[from.lon, from.lat], [77.506, 12.905], [to.lon, to.lat]] : shape;
+      const makeRoute = (geometry, distance, duration) => ({
+        geometry: { type: "LineString", coordinates: geometry }, distance, duration
+      });
+      return { ok: true, json: async () => ({ routes: calls === 1 ? [
+        makeRoute(shape, 1500, 600), makeRoute(alternative, 1700, 700)
+      ] : [makeRoute(shape, 1800, 750)] }) };
+    }
+  });
+  const routes = await maps.walking({ from, to, avoid: [{ lat: 12.905, lon: 77.505 }] });
+  assert.ok(routes.some(route => route.detour));
+  assert.ok(routes.length >= 2);
+  assert.equal(routes[0].detour, undefined);
+});
+
 test("Vercel rewrites reach the same APIs and check-ins share hosted storage across instances", async () => {
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(":memory:");

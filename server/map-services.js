@@ -218,24 +218,32 @@ function createMapServices({
       .filter(item => item.projection && item.projection.distance <= 100)
       .sort((a, b) => a.projection.along - b.projection.along);
     if (nearby.length) {
-      const baseRoutes = [mainRoute];
-      const signatures = new Set(baseRoutes.map(routeKey));
-      try {
-        const shaping = nearby.flatMap(({ point, projection }) => detourWaypoints(point, projection, 1));
-        const detourResponse = await request(routeUrl([from, ...shaping, to]), "route", { timeoutMs: 2200 });
-        for (const candidate of routeChoices(detourResponse).slice(0, 2)) {
-          candidate.detour = true;
-          const avoidsReports = nearby.every(({ point }) => closestOnRoute(point, candidate.shape)?.distance >= 75);
-          const signature = routeKey(candidate);
-          if (avoidsReports && !signatures.has(signature)) {
-            baseRoutes.push(candidate);
-            signatures.add(signature);
+      const signatures = new Set(routes.map(routeKey));
+      const detours = [];
+      for (const side of [1, -1]) {
+        try {
+          const shaping = nearby.flatMap(({ point, projection }) => detourWaypoints(point, projection, side));
+          const detourResponse = await request(routeUrl([from, ...shaping, to]), "route", { timeoutMs: 2200 });
+          for (const candidate of routeChoices(detourResponse)) {
+            const avoidsReports = nearby.every(({ point }) => closestOnRoute(point, candidate.shape)?.distance >= 75);
+            const signature = routeKey(candidate);
+            if (avoidsReports && !signatures.has(signature)) {
+              candidate.detour = true;
+              detours.push(candidate);
+              signatures.add(signature);
+            }
           }
+        } catch {
+          // Keep the router's ordinary alternatives if a detour request fails.
         }
-      } catch {
-        // A failed detour request must not prevent the original route from being shown.
       }
-      routes.splice(0, routes.length, ...baseRoutes.slice(0, 3).sort((a, b) => a.seconds - b.seconds));
+      if (detours.length) {
+        const alternatives = routes.filter(route => route !== mainRoute).slice(0, 1);
+        routes.splice(0, routes.length, mainRoute, ...alternatives, ...detours.slice(0, 2));
+        routes.sort((a, b) => a.seconds - b.seconds);
+        routes.splice(3);
+        if (!routes.some(route => route.detour)) routes[routes.length - 1] = detours[0];
+      }
     }
     return routes.map(({ seconds, ...route }) => route);
   }
