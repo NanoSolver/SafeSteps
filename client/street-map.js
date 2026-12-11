@@ -4,6 +4,7 @@ const streetMap = (() => {
   const centre = [12.9766, 77.6034];
   const endpoints = { from: null, to: null };
   let routes = [];
+  let hazardComparison = null;
   let selected = 0;
   let mapView;
   let pendingPicker;
@@ -189,6 +190,7 @@ const streetMap = (() => {
       detourNotice = "";
       walkingButton.disabled = false;
       routes = [];
+      hazardComparison = null;
       selected = 0;
       showRoutes();
     }
@@ -324,6 +326,14 @@ const streetMap = (() => {
       else setSheetExpanded(false);
       if (lines) {
         lines.clearLayers();
+        if (currentRoute?.detour && hazardComparison) {
+          L.polyline(hazardComparison.shape, {
+            color: "#a34c22", opacity: .9, weight: 5, dashArray: "9 8", interactive: false
+          }).addTo(lines);
+          hazardComparison.points.forEach(point => L.circleMarker(position(point), {
+            radius: 8, color: "#fff", weight: 2, fillColor: "#a34c22", fillOpacity: 1, interactive: false
+          }).addTo(lines));
+        }
         routes.forEach((route, i) => {
           if (i === selected) return;
           L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
@@ -335,7 +345,8 @@ const streetMap = (() => {
       }
       const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
       const detour = detourNotice ? `<p class="ai-route-advice" role="status">${escapeHtml(detourNotice)}</p>` : "";
-      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}
+      const comparisonKey = currentRoute?.detour && hazardComparison ? `<p class="route-comparison-key"><span class="route-key-detour"></span>Suggested detour <span class="route-key-original"></span>Original path through reported concern</p>` : "";
+      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}${comparisonKey}
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
           const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
@@ -575,17 +586,53 @@ const streetMap = (() => {
       walkingButton.disabled = true;
       status.textContent = "Finding walking routes…";
       try {
-        const routeLine = [position(endpoints.from), position(endpoints.to)];
-        const avoid = communityLoaded && !communityError ? (community.reports ?? [])
-          .filter(report => Number.isFinite(report.lat) && Number.isFinite(report.lon))
-          .map(report => ({ point: { lat: report.lat, lon: report.lon }, distance: metersFromRoute(report, routeLine) }))
-          .filter(report => report.distance <= 350)
-          .sort((a, b) => a.distance - b.distance)
-          .slice(0, 3).map(report => report.point) : [];
         detourNotice = "";
-        status.textContent = avoid.length ? "Finding walking routes and trying mapped detours around nearby reports…" : "Finding walking routes…";
-        const { routes: found } = await api("/api/map/walk", { method: "POST", body: { ...endpoints, avoid }, signal: controller.signal });
+        status.textContent = "Finding walking routes…";
+        const requestRoutes = avoid => api("/api/map/walk", {
+          method: "POST", body: { ...endpoints, avoid }, signal: controller.signal
+        });
+        let { routes: found } = await requestRoutes([]);
         if (controller.signal.aborted) return;
+        const mainShape = found[0]?.shape ?? [];
+        let avoid = [];
+        hazardComparison = null;
+        if (mainShape.length > 1) {
+          const latitudes = mainShape.map(point => point[0]);
+          const longitudes = mainShape.map(point => point[1]);
+          const padLat = 0.004;
+          const padLon = 0.005;
+          const bounds = {
+            south: Math.max(-85, Math.min(...latitudes) - padLat),
+            west: Math.max(-180, Math.min(...longitudes) - padLon),
+            north: Math.min(85, Math.max(...latitudes) + padLat),
+            east: Math.min(180, Math.max(...longitudes) + padLon)
+          };
+          try {
+            status.textContent = "Checking recent reports along the route…";
+            const query = new URLSearchParams(Object.fromEntries(Object.entries(bounds).map(([key, value]) => [key, value.toFixed(5)])));
+            const corridor = await api(`/api/community?${query}`, { signal: controller.signal });
+            avoid = (corridor.reports ?? [])
+              .filter(report => Number.isFinite(report.lat) && Number.isFinite(report.lon))
+              .map(report => ({ point: { lat: report.lat, lon: report.lon }, distance: metersFromRoute(report, mainShape) }))
+              .filter(report => report.distance <= 100)
+              .sort((a, b) => a.distance - b.distance)
+              .slice(0, 3).map(report => report.point);
+            if (avoid.length) {
+              status.textContent = "A reported hazard crosses this route. Looking for a mapped detour…";
+              const rerouted = await requestRoutes(avoid);
+              if (rerouted.routes.some(route => route.detour)) {
+                hazardComparison = { shape: mainShape, points: avoid };
+                found = rerouted.routes;
+              }
+            }
+            if (corridor.reportsTruncated) {
+              detourNotice = "Many recent reports are near this route. Some may not be included, so review the map pins.";
+            }
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            detourNotice = "Could not check reports along the full route. Showing available walking routes.";
+          }
+        }
         routes = found;
         if (avoid.length) {
           const count = found.filter(route => route.detour).length;
@@ -660,7 +707,7 @@ const streetMap = (() => {
       const form = document.createElement("form");
       form.className = "stack map-pin-form";
       const report = draft.type === "report";
-      const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"] :
+      const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Women's safety: harassment or unwanted attention", "Other hazard"] :
         ["Security desk", "Pharmacy", "Shop", "Other"];
       form.innerHTML = `<h3>${report ? "Report this location" : "Register this haven"}</h3>
         <p class="muted">${coordinates(draft)}. This pin will be public.</p>

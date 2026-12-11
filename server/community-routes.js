@@ -67,7 +67,7 @@ function createCommunityRoutes({ db, now, places, HttpError, json, text, readJso
       const { type, place, lat, lon, name: rawName, phone: rawPhone, hours: rawHours } = await readJson(req);
       const legacy = typeof place === "string" && Object.hasOwn(places, place);
       const pinned = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 85.05112878 && Math.abs(lon) <= 180;
-      if ((!pinned && !legacy) || !(report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"] : ["Security desk", "Pharmacy", "Shop", "Other"]).includes(type)) {
+      if ((!pinned && !legacy) || !(report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Women's safety: harassment or unwanted attention", "Other hazard"] : ["Security desk", "Pharmacy", "Shop", "Other"]).includes(type)) {
         throw new HttpError(400, "Choose a category and a valid map point.");
       }
       const position = pinned ? ["", lat, lon] : [place, null, null];
