@@ -5,6 +5,7 @@ const streetMap = (() => {
   const endpoints = { from: null, to: null };
   let routes = [];
   let hazardComparison = null;
+  let routeReports = null;
   let selected = 0;
   let mapView;
   let pendingPicker;
@@ -191,6 +192,7 @@ const streetMap = (() => {
       walkingButton.disabled = false;
       routes = [];
       hazardComparison = null;
+      routeReports = null;
       selected = 0;
       showRoutes();
     }
@@ -266,8 +268,8 @@ const streetMap = (() => {
 
     function routeInsights(route) {
       const alongRoute = (point, threshold) => metersFromRoute(point, route.shape) <= threshold;
-      const nearbyReports = (community.reports ?? []).filter(report =>
-        Number.isFinite(report.lat) && Number.isFinite(report.lon) && alongRoute(report, 70));
+      const nearbyReports = (routeReports ?? community.reports ?? []).filter(report =>
+        Number.isFinite(report.lat) && Number.isFinite(report.lon) && alongRoute(report, 100));
       return {
         hazards: nearbyReports.length,
         blockedRamps: nearbyReports.filter(report => report.type === "Blocked ramp").length,
@@ -326,14 +328,6 @@ const streetMap = (() => {
       else setSheetExpanded(false);
       if (lines) {
         lines.clearLayers();
-        if (currentRoute?.detour && hazardComparison) {
-          L.polyline(hazardComparison.shape, {
-            color: "#a34c22", opacity: .9, weight: 5, dashArray: "9 8", interactive: false
-          }).addTo(lines);
-          hazardComparison.points.forEach(point => L.circleMarker(position(point), {
-            radius: 8, color: "#fff", weight: 2, fillColor: "#a34c22", fillOpacity: 1, interactive: false
-          }).addTo(lines));
-        }
         routes.forEach((route, i) => {
           if (i === selected) return;
           L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
@@ -341,6 +335,14 @@ const streetMap = (() => {
         if (routes[selected]) {
           L.polyline(routes[selected].shape, { color: "white", weight: 10, interactive: false }).addTo(lines);
           L.polyline(routes[selected].shape, { color: "#368362", weight: 6, interactive: false }).addTo(lines);
+        }
+        if (currentRoute?.detour && hazardComparison) {
+          L.polyline(hazardComparison.shape, {
+            color: "#a34c22", opacity: 1, weight: 5, dashArray: "9 8", interactive: false
+          }).addTo(lines);
+          hazardComparison.points.forEach(point => L.circleMarker(position(point), {
+            radius: 9, color: "#fff", weight: 2, fillColor: "#a34c22", fillOpacity: 1, interactive: false
+          }).addTo(lines));
         }
       }
       const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
@@ -596,6 +598,7 @@ const streetMap = (() => {
         const mainShape = found[0]?.shape ?? [];
         let avoid = [];
         hazardComparison = null;
+        routeReports = null;
         if (mainShape.length > 1) {
           const latitudes = mainShape.map(point => point[0]);
           const longitudes = mainShape.map(point => point[1]);
@@ -611,6 +614,7 @@ const streetMap = (() => {
             status.textContent = "Checking recent reports along the route…";
             const query = new URLSearchParams(Object.fromEntries(Object.entries(bounds).map(([key, value]) => [key, value.toFixed(5)])));
             const corridor = await api(`/api/community?${query}`, { signal: controller.signal });
+            routeReports = corridor.reports ?? [];
             avoid = (corridor.reports ?? [])
               .filter(report => Number.isFinite(report.lat) && Number.isFinite(report.lon))
               .map(report => ({ point: { lat: report.lat, lon: report.lon }, distance: metersFromRoute(report, mainShape) }))
