@@ -5,6 +5,7 @@ const streetMap = (() => {
   const endpoints = { from: null, to: null };
   let routes = [];
   let routeReports = null;
+  let hazardComparison = null;
   let selected = 0;
   let mapView;
   let pendingPicker;
@@ -18,6 +19,7 @@ const streetMap = (() => {
   function setDestination(point) {
     endpoints.to = { ...point, label: point.name };
     routes = [];
+    hazardComparison = null;
     mapView = { centre: position(point), zoom: 17 };
   }
 
@@ -191,6 +193,7 @@ const streetMap = (() => {
       walkingButton.disabled = false;
       routes = [];
       routeReports = null;
+      hazardComparison = null;
       selected = 0;
       showRoutes();
     }
@@ -326,6 +329,11 @@ const streetMap = (() => {
       else setSheetExpanded(false);
       if (lines) {
         lines.clearLayers();
+        if (currentRoute?.detour && hazardComparison) {
+          L.polyline(hazardComparison, {
+            color: "#a34c22", opacity: .95, weight: 5, dashArray: "9 8", interactive: false
+          }).addTo(lines);
+        }
         routes.forEach((route, i) => {
           if (i === selected) return;
           L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
@@ -337,7 +345,8 @@ const streetMap = (() => {
       }
       const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
       const detour = detourNotice ? `<p class="ai-route-advice" role="status">${escapeHtml(detourNotice)}</p>` : "";
-      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}
+      const comparisonKey = currentRoute?.detour && hazardComparison ? `<p class="route-comparison-key"><span class="route-key-detour"></span>Suggested detour <span class="route-key-original"></span>Original path through reported hazards</p>` : "";
+      walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}${comparisonKey}
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
           const metric = stats ? preference === "step-free" ? `${stats.blockedRamps} blocked-ramp reports nearby` :
@@ -614,6 +623,7 @@ const streetMap = (() => {
               const rerouted = await requestRoutes(avoid);
               if (rerouted.routes.some(route => route.detour)) {
                 found = rerouted.routes;
+                hazardComparison = mainShape;
               }
             }
             if (corridor.reportsTruncated) {

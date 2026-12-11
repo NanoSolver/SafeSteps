@@ -219,6 +219,9 @@ button:disabled { cursor: default; opacity: .6; }
 .walking-card .route-card-top > span, .walking-card > span:nth-child(2) { color: var(--muted); font-size: .78rem; }
 .route-badge { justify-self: start; padding: 4px 8px; border-radius: 5px; color: var(--green); background: var(--mint); font-size: .68rem; font-weight: 700; }
 .ai-route-advice { padding: 10px 12px; border: 1px solid #a9c4b4; border-radius: 10px; background: #f0f6f2; color: var(--ink); font-size: .82rem; line-height: 1.5; }
+.route-comparison-key { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 8px 0; color: var(--muted); font-size: .82rem; }
+.route-key-detour, .route-key-original { display: inline-block; width: 24px; height: 0; border-top: 4px solid #368362; }
+.route-key-original { margin-left: 8px; border-top: 3px dashed #a34c22; }
 .walking-results .button { padding: 8px 12px; font-size: .85rem; }
 .directions .muted, .directions .status { color: var(--muted); }
 .directions .text-link { color: var(--green); }
