@@ -6,6 +6,7 @@ const streetMap = (() => {
   let routes = [];
   let routeReports = null;
   let hazardComparison = null;
+  let hazardReportCount = 0;
   let selected = 0;
   let mapView;
   let pendingPicker;
@@ -20,6 +21,7 @@ const streetMap = (() => {
     endpoints.to = { ...point, label: point.name };
     routes = [];
     hazardComparison = null;
+    hazardReportCount = 0;
     mapView = { centre: position(point), zoom: 17 };
   }
 
@@ -194,6 +196,7 @@ const streetMap = (() => {
       routes = [];
       routeReports = null;
       hazardComparison = null;
+      hazardReportCount = 0;
       selected = 0;
       showRoutes();
     }
@@ -333,7 +336,7 @@ const streetMap = (() => {
           if (i === selected) return;
           L.polyline(route.shape, { color: "#a6b8ae", opacity: .9, weight: 5 }).addTo(lines).on("click", () => selectRoute(i));
         });
-        if (currentRoute?.detour && hazardComparison) {
+        if (hazardComparison) {
           L.polyline(hazardComparison, {
             color: "#a34c22", opacity: .95, weight: 5, dashArray: "9 8", interactive: false
           }).addTo(lines);
@@ -344,8 +347,14 @@ const streetMap = (() => {
         }
       }
       const advice = aiAdvice ? `<p class="ai-route-advice" role="status">${escapeHtml(aiAdvice)}</p>` : "";
-      const detour = detourNotice ? `<p class="ai-route-advice" role="status">${escapeHtml(detourNotice)}</p>` : "";
-      const comparisonKey = currentRoute?.detour && hazardComparison ? `<p class="route-comparison-key"><span class="route-key-detour"></span>Suggested detour <span class="route-key-original"></span>Original path crossing reports <span class="route-key-pin">!</span>User-reported hazard</p>` : "";
+      const routeHazardNotice = hazardComparison && hazardReportCount
+        ? `The original route passed within 50 m of ${hazardReportCount} reported hazard${hazardReportCount === 1 ? "" : "s"}. ${currentRoute?.insights?.hazards === 0
+          ? "This selected route has no reports within 50 m."
+          : `This selected route has ${currentRoute?.insights?.hazards ?? "some"} reports within 50 m.`} The dashed line marks the original path.`
+        : "";
+      const detour = [detourNotice, routeHazardNotice].filter(Boolean)
+        .map(message => `<p class="ai-route-advice" role="status">${escapeHtml(message)}</p>`).join("");
+      const comparisonKey = hazardComparison ? `<p class="route-comparison-key"><span class="route-key-detour"></span>${currentRoute?.detour ? "Suggested detour" : "Selected route"} <span class="route-key-original"></span>Original path near reports <span class="route-key-pin">!</span>User-reported hazard</p>` : "";
       walkingResults.innerHTML = routes.length ? `<h2>Routes (${routes.length})</h2>${detour}${advice}${comparisonKey}
         <div class="walking-cards">${routes.map((route, i) => {
           const stats = route.insights;
@@ -615,9 +624,10 @@ const streetMap = (() => {
             avoid = (corridor.reports ?? [])
               .filter(report => Number.isFinite(report.lat) && Number.isFinite(report.lon))
               .map(report => ({ point: { lat: report.lat, lon: report.lon }, distance: metersFromRoute(report, mainShape) }))
-            .filter(report => report.distance <= 50)
+              .filter(report => report.distance <= 50)
               .sort((a, b) => a.distance - b.distance)
               .slice(0, 3).map(report => report.point);
+            hazardReportCount = avoid.length;
             if (avoid.length) {
               status.textContent = "A reported hazard is within 50 m of this route. Looking for a mapped detour…";
               const rerouted = await requestRoutes(avoid);
@@ -635,13 +645,11 @@ const streetMap = (() => {
           }
         }
         routes = found;
-        if (avoid.length) {
-          const count = found.filter(route => route.detour).length;
-          detourNotice = count ? `The original route passed within 50 m of ${avoid.length} reported hazard${avoid.length === 1 ? "" : "s"}. The selected detour avoids them; see the dashed original path on the map.` :
-            "No mapped bypass was found around the nearby hazard reports. The route shown may still pass them; use your judgment.";
-        }
         rankRoutes();
         selected = 0;
+        if (avoid.length && !found.some(route => route.detour)) {
+          detourNotice = "No mapped bypass was found around the reports on the original path. The routes shown may still pass near them; use your judgment.";
+        }
         showRoutes();
         fitRoute();
         status.textContent = "";
@@ -708,13 +716,14 @@ const streetMap = (() => {
       const form = document.createElement("form");
       form.className = "stack map-pin-form";
       const report = draft.type === "report";
-      const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Other hazard"] :
+      const categories = report ? ["Broken streetlight", "Blocked ramp", "Damaged pavement", "Harassment or unwanted attention", "Other hazard"] :
         ["Security desk", "Pharmacy", "Shop", "Other"];
       form.innerHTML = `<h3>${report ? "Report this location" : "Register this haven"}</h3>
         <p class="muted">${coordinates(draft)}. This pin will be public.</p>
         ${report ? "" : `<label>Place name<input name="name" maxlength="70" required></label>
         <label>Phone number (optional)<input name="phone" type="tel" maxlength="32" autocomplete="tel" inputmode="tel" placeholder="For example, +91 80 1234 5678"></label>
         <label>Opening hours (optional)<input name="hours" maxlength="120" placeholder="For example, Open 24/7"></label>`}
+        ${report ? `<p class="muted">Use “Harassment or unwanted attention” for a women’s safety concern or behaviour that made you feel unsafe.</p>` : ""}
         <label>Category<select name="type">${categories.map(category => `<option>${category}</option>`).join("")}</select></label>
         <button class="button" type="submit">${report ? "Post hazard report" : "Register haven"}</button>
         <button type="button" class="quiet-button">Cancel</button>`;
